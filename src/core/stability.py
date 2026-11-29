@@ -16,7 +16,11 @@ from enum import Enum
 from typing import Any
 
 from src.config import config
-from src.config.constants import STABILITY_DURATION, STABILITY_TOLERANCE
+from src.config.constants import (
+    OFFLINE_QUEUE_ENABLED,
+    STABILITY_DURATION,
+    STABILITY_TOLERANCE,
+)
 from src.core.session import session_manager
 
 logger = logging.getLogger(__name__)
@@ -46,10 +50,10 @@ class ScaleStabilityMachine:
         return self._is_online
 
     def set_network_status(self, is_online: bool) -> None:
-        """Immediately blocks and cancels active weighment session when offline."""
+        """Immediately blocks and cancels active weighment session when offline (unless queueing offline)."""
         with self._lock:
             self._is_online = is_online
-            if not is_online:
+            if not is_online and not OFFLINE_QUEUE_ENABLED:
                 self.abort_offline_session()
 
     def abort_offline_session(self) -> None:
@@ -133,7 +137,7 @@ class ScaleStabilityMachine:
             self._process_new_weight(parsed_weight)
 
     def _process_new_weight(self, parsed_weight: float):
-        if not self._is_online:
+        if not self._is_online and not OFFLINE_QUEUE_ENABLED:
             return
 
         now = time.time()

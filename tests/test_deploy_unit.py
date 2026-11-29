@@ -155,3 +155,13 @@ def test_secrets_env_text_rejects_unsafe_values(monkeypatch: pytest.MonkeyPatch,
     monkeypatch.setenv(name, value)
     with pytest.raises(SystemExit):
         secrets_env_text()
+
+
+def test_secrets_env_text_forwards_the_offline_queue_flag_only_when_set(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("SUPERADMIN_PASS", "admin-pw")
+    monkeypatch.setenv("HERMES_HOTSPOT_PASS", "hotspot-pw")
+    monkeypatch.delenv("HERMES_OFFLINE_QUEUE", raising=False)
+    assert "HERMES_OFFLINE_QUEUE" not in secrets_env_text()
+
+    monkeypatch.setenv("HERMES_OFFLINE_QUEUE", "1")
+    assert secrets_env_text().endswith('HERMES_OFFLINE_QUEUE="1"\n')

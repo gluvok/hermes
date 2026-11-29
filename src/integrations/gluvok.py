@@ -37,7 +37,7 @@ logger = logging.getLogger(__name__)
 _RETRY = Retry(
     total=CLOUD_POST_RETRIES,
     backoff_factor=2,
-    status_forcelist=(429, 500, 502, 503, 504),
+    status_forcelist=(408, 429, 500, 502, 503, 504),
     allowed_methods=frozenset({"POST"}),
     respect_retry_after_header=True,
     retry_after_max=CLOUD_RETRY_AFTER_MAX_S,  # urllib3 clamps longer Retry-After values to this
@@ -124,9 +124,15 @@ def _parse_cloud_response(
     return False, None, err_msg, False
 
 
+# 401/403: a device-key problem a fixed key clears. 404: wrong GLUVOK_BASE_URL or the route is not deployed yet.
+# 408/429: the server's own back-pressure. None of these may delete a weighment.
+_RETRYABLE_4XX = ("HTTP 401", "HTTP 403", "HTTP 404", "HTTP 408", "HTTP 429")
+
+
 def is_validation_rejection(err: str | None) -> bool:
-    """True for the HTTP 400 that survived the fallbacks: replaying it can never succeed."""
-    return bool(err) and str(err).startswith("HTTP 400:")  # text built in _parse_cloud_response
+    """True for a 4xx the entry itself caused (400 after the fallbacks, 413, 422...): replaying it can never succeed."""
+    text = str(err or "")  # text built in _parse_cloud_response
+    return text.startswith("HTTP 4") and not text.startswith(_RETRYABLE_4XX)
 
 
 def transmit_entry_multipart(
