@@ -52,7 +52,7 @@ One weighment, in order:
 
 HTTP snapshots are used as received. RTSP frames are encoded once at JPEG quality 85. Before upload, every frame is downscaled to at most 1920 px and re-encoded at quality 75 (`src/services/image_compressor.py`). The cloud client sends the bytes as is; it does not compress again.
 
-ANPR crop: when an Argus reply carries `results[0].vehicle_box` (`[x1, y1, x2, y2]` in pixels of the frame that was sent), the session keeps the last 5 such frames per ANPR camera. When it is finalized it takes the latest frame whose plate matches the winning plate (else the latest with a box) and crops it to the box with Pillow (JPEG quality 85, then compressed as above). The box is clamped to the image and EXIF orientation is not applied first, because the box is in raw pixels. That crop becomes the camera's `anpr_N` snapshot. If there is no usable box (none sent, malformed, or empty after clamping), the camera's uncropped frame is uploaded.
+ANPR crop: when an Argus reply carries `results[0].vehicle_box` (`[x1, y1, x2, y2]` in pixels of the frame that was sent), the session keeps the last 5 such frames per ANPR camera. When the session completes it takes the latest frame whose plate matches the winning plate (else the latest with a box) and crops it to the box with Pillow (JPEG quality 85, then compressed as above). The box is clamped to the image and EXIF orientation is not applied first, because the box is in raw pixels. That crop becomes the camera's `anpr_N` snapshot. If there is no usable box (none sent, malformed, or empty after clamping), the camera's uncropped frame is uploaded.
 
 ### ANPR statuses
 
@@ -151,7 +151,7 @@ Licensing: `src/config/license.py` verifies the license signature against an emb
 
 ## 7. Local storage
 
-`data/hermes.db` (SQLite, WAL) holds two tables: `runtime_config` (key, JSON value) and `wifi_networks`. Weighments, frames and uploads are never stored.
+`data/hermes.db` (SQLite, WAL) holds four tables: `runtime_config` (key, JSON value), `wifi_networks`, and the outbox pair `upload_outbox` and `upload_outbox_images`, which keep a weighment and its images only until the cloud accepts it (section 1). Frames and delivered weighments are never stored.
 
 ---
 

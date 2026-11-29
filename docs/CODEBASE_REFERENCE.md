@@ -45,7 +45,7 @@ Constants: `INTER_CHAR_TIMEOUT_S=0.3`, `MAX_BUFFER_LEN=256`, `SCALE_TIMEOUT=0.05
   - `record_anpr_detection(session_id, cam_idx, plate, status, vehicle_box, image_bytes)`: keeps the last 5 frames with a valid Argus `vehicle_box` per ANPR camera; same stale-session check.
   - `trigger_mid_stability_fleet_capture()`, `on_weight_stabilized(weight)`: start `FleetCapture_<id>`.
   - `check_session_progress()`: after 5 s post-stability, marks completed and returns the package.
-  - Package keys: `session_id`, `weight`, `anpr_plate`, `camera_snapshots`, `total_anpr_samples`, `total_anpr_frames`, `anpr_status_counts`, `timestamp`. The last 5 frames per ANPR camera are kept as a fallback for a missing fleet snapshot. When the session completes, `_select_anpr_box_candidate` picks the latest boxed frame matching the final plate (else the latest boxed frame) and `crop_image_bytes` crops it into that camera's `anpr_N` snapshot; no boxed frame leaves the uncropped snapshot.
+  - Package keys: `session_id`, `weight`, `anpr_plate`, `camera_snapshots`, `total_anpr_samples`, `total_anpr_frames`, `anpr_status_counts`, `timestamp`. The last 5 frames per ANPR camera are kept as a fallback for a missing fleet snapshot. When the session completes, `_select_anpr_box_candidate` picks the latest boxed frame matching the final plate (else the latest boxed frame) and `crop_image_bytes` crops it to become that camera's `anpr_N` snapshot. With no boxed frame the snapshot stays uncropped.
   - `reset_session()`: stops threads and clears state.
 - **`stability.py`**: `ScaleStabilityMachine` (singleton `scale_state_machine`). States `SCALE_IDLE`, `SCALE_STABILIZING`, `SCALE_STABLE_RECORDED`. `process_new_weight`, `set_network_status`, `abort_offline_session`, `_trigger_upload`, `_transmit_online_weighment`. Mints one `Idempotency-Key` per weighment; queues a failed upload in the outbox, or calls `record_unsent_weighment()` when it drops one. With `OFFLINE_QUEUE_ENABLED`, `set_network_status(False)` no longer aborts the session and weights are still processed offline; `_trigger_upload` queues the finished package.
 - **`outbox.py`**: SQLite outbox for failed uploads (`upload_outbox`, `upload_outbox_images`). `enqueue`, `next_row`, `remove`, `drain_once` (pulses the LED blue once per delivered row; drops a row on `is_validation_rejection`), `start_outbox_drain`, `stop_outbox_drain`. The drain loop skips a cycle while `_may_drain()` is false (offline or `SCALE_STABILIZING`). Bounded by `OUTBOX_MAX_ROWS`.
@@ -134,7 +134,7 @@ Files: `app.py` (`create_app`, security headers, error handlers), `server.py` (`
 `uv run pytest`. Files by area:
 
 - Scale and session: `test_scale_uart`, `test_session_fallback`, `test_thread_supervision`, `test_threading_isolation`, `test_online_transmission`, `test_offline_queue`
-- ANPR and cloud: `test_anpr_async`, `test_anpr_client`, `test_anpr_crop`, `test_anpr_status_counts`, `test_cloud_post`, `test_camera`, `test_image_compressor`
+- ANPR and cloud: `test_anpr_async`, `test_anpr_client`, `test_anpr_crop`, `test_anpr_status_counts`, `test_cloud_post`, `test_outbox`, `test_camera`, `test_image_compressor`
 - Web: `test_web_server`, `test_auth_rate_limit`, `test_logout`, `test_security_headers`, `test_validation`
 - Wi-Fi: `test_wifi_manager`, `test_wifi_hotspot`, `test_wifi_portal`, `test_wifi_capport`, `test_wifi_vault`
 - Other: `test_credentials` (no credential literals outside `tests/`, secrets required), `test_deploy_unit`, `test_license`, `test_logger`, `test_rgb_led`
