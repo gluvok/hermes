@@ -2,10 +2,11 @@
 outbox.py — Persistent Outbox for Weighments the Cloud Has Not Accepted
 =======================================================================
 A weighment whose upload failed for a reason the server may accept later (network error,
-timeout, 5xx, 429, 401/403) is stored in SQLite with its Idempotency-Key. A drain thread
+timeout, 408, 5xx, 429, 401/403) is stored in SQLite with its Idempotency-Key. A drain thread
 replays the oldest rows every OUTBOX_DRAIN_INTERVAL_S and deletes a row on 200/201. janus
 dedupes on (center, Idempotency-Key), so a replay of a row it already stored is harmless.
-A 400 that survives the plate/storage fallbacks can never succeed: it is logged and dropped.
+A 4xx the entry itself caused (a 400 that survives the plate/storage fallbacks, 404, 413, 422...) can never
+succeed: it is logged and dropped.
 """
 
 from __future__ import annotations
@@ -166,7 +167,7 @@ def drain_once(stop: threading.Event | None = None) -> None:
             record_unsent_weighment()
             remove(row.key)
         else:
-            # ponytail: head-of-line retry; a poisoned non-400 row blocks the queue until OUTBOX_MAX_ROWS shouts.
+            # ponytail: head-of-line retry; a row failing with a retryable status blocks the queue until OUTBOX_MAX_ROWS shouts.
             note_attempt(row.key)
             logger.warning(f"[Outbox] Weighment {row.key} not delivered (attempt {row.attempts + 1}): {err}")
             return

@@ -22,6 +22,7 @@ from src.core.telemetry import (
     get_unsent_weighment_count,
     reset_telemetry,
 )
+from src.integrations.gluvok import transmit_entry_multipart
 
 PACKAGE = {
     "session_id": "S1",
@@ -112,6 +113,53 @@ def test_400_after_the_fallbacks_is_dropped(cloud):
     assert outbox.next_row() is None
     assert get_unsent_weighment_count() == 2
     assert len(seen) == 2  # one POST each, no re-post of a bad weight
+
+
+@pytest.mark.parametrize("status", [404, 413, 422])
+def test_a_permanent_4xx_is_dropped_and_logged_so_it_cannot_block_the_queue(
+    status: int, caplog: pytest.LogCaptureFixture
+) -> None:
+    outbox.enqueue("bad", "MH12AB1234", 1.0, [])
+    outbox.enqueue("good", "MH12AB1234", 2.0, [])
+    replies = iter([(False, None, f"HTTP {status}: nope", False), (True, "7", None, False)])
+    with patch("src.integrations.gluvok.transmit_entry_multipart", side_effect=lambda *a, **k: next(replies)):
+        outbox.drain_once()
+
+    assert outbox.next_row() is None  # "bad" was dropped, so "good" went out behind it
+    assert get_unsent_weighment_count() == 1
+    assert f"HTTP {status}" in caplog.text
+
+
+def test_a_direct_post_rejected_with_a_permanent_4xx_is_counted_not_queued() -> None:
+    rejection = (False, None, "HTTP 422: bad weight", False)
+    with patch("src.integrations.gluvok.post_to_cloud", return_value=rejection):
+        ScaleStabilityMachine()._transmit_online_weighment(PACKAGE)
+
+    assert outbox.next_row() is None
+    assert get_unsent_weighment_count() == 1
+
+
+@pytest.mark.parametrize("status", [401, 403, 408, 429])
+def test_a_4xx_that_can_clear_up_keeps_the_row_at_the_head(status: int) -> None:
+    outbox.enqueue("k1", "MH12AB1234", 1.0, [])
+    with patch(
+        "src.integrations.gluvok.transmit_entry_multipart", return_value=(False, None, f"HTTP {status}: later", False)
+    ):
+        outbox.drain_once()
+
+    row = outbox.next_row()
+    assert row is not None and (row.key, row.attempts) == ("k1", 1)
+    assert get_unsent_weighment_count() == 0
+
+
+def test_408_request_timeout_is_retried_with_the_same_key(cloud) -> None:
+    script, seen = cloud
+    script[:] = [(408, b"Request Timeout"), OK]
+
+    ok, entry_id, _, _ = transmit_entry_multipart("MH12AB1234", 1.0, idempotency_key="k-408")
+
+    assert ok and entry_id == "7"
+    assert seen == ["k-408", "k-408"]
 
 
 def test_401_keeps_the_row_and_flags_a_sustained_auth_failure(cloud):
