@@ -124,12 +124,13 @@ def _parse_cloud_response(
     return False, None, err_msg, False
 
 
-# 401/403: a device-key problem a fixed key clears. 408/429: the server's own back-pressure.
-_RETRYABLE_4XX = ("HTTP 401", "HTTP 403", "HTTP 408", "HTTP 429")
+# 401/403: a device-key problem a fixed key clears. 404: wrong GLUVOK_BASE_URL or the route is not deployed yet.
+# 408/429: the server's own back-pressure. None of these may delete a weighment.
+_RETRYABLE_4XX = ("HTTP 401", "HTTP 403", "HTTP 404", "HTTP 408", "HTTP 429")
 
 
 def is_validation_rejection(err: str | None) -> bool:
-    """True for a 4xx the entry itself caused (400 after the fallbacks, 404, 413, 422...): replaying it can never succeed."""
+    """True for a 4xx the entry itself caused (400 after the fallbacks, 413, 422...): replaying it can never succeed."""
     text = str(err or "")  # text built in _parse_cloud_response
     return text.startswith("HTTP 4") and not text.startswith(_RETRYABLE_4XX)
 

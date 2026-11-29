@@ -22,7 +22,7 @@ from src.core.telemetry import (
     get_unsent_weighment_count,
     reset_telemetry,
 )
-from src.integrations.gluvok import transmit_entry_multipart
+from src.integrations.gluvok import is_validation_rejection, transmit_entry_multipart
 
 PACKAGE = {
     "session_id": "S1",
@@ -115,7 +115,7 @@ def test_400_after_the_fallbacks_is_dropped(cloud):
     assert len(seen) == 2  # one POST each, no re-post of a bad weight
 
 
-@pytest.mark.parametrize("status", [404, 413, 422])
+@pytest.mark.parametrize("status", [413, 422])
 def test_a_permanent_4xx_is_dropped_and_logged_so_it_cannot_block_the_queue(
     status: int, caplog: pytest.LogCaptureFixture
 ) -> None:
@@ -139,7 +139,7 @@ def test_a_direct_post_rejected_with_a_permanent_4xx_is_counted_not_queued() -> 
     assert get_unsent_weighment_count() == 1
 
 
-@pytest.mark.parametrize("status", [401, 403, 408, 429])
+@pytest.mark.parametrize("status", [401, 403, 404, 408, 429])  # 404: wrong GLUVOK_BASE_URL or route not deployed yet
 def test_a_4xx_that_can_clear_up_keeps_the_row_at_the_head(status: int) -> None:
     outbox.enqueue("k1", "MH12AB1234", 1.0, [])
     with patch(
@@ -150,6 +150,11 @@ def test_a_4xx_that_can_clear_up_keeps_the_row_at_the_head(status: int) -> None:
     row = outbox.next_row()
     assert row is not None and (row.key, row.attempts) == ("k1", 1)
     assert get_unsent_weighment_count() == 0
+
+
+def test_404_is_not_a_validation_rejection() -> None:
+    assert not is_validation_rejection("HTTP 404: Not Found")
+    assert is_validation_rejection("HTTP 422: bad weight")
 
 
 def test_408_request_timeout_is_retried_with_the_same_key(cloud) -> None:
