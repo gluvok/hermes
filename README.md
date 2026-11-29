@@ -4,7 +4,11 @@ Weighbridge controller for a Raspberry Pi 5. It reads the scale over UART, captu
 
 Architecture: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Module reference: [docs/CODEBASE_REFERENCE.md](docs/CODEBASE_REFERENCE.md).
 
-**Failed uploads are queued.** If an upload fails in a way the cloud may accept later (network error, timeout, 5xx, 429, 401/403), the weighment is stored in SQLite with its `Idempotency-Key` and retried every 30 s until the cloud answers 200 or 201. A weighment that completes while Wi-Fi is offline is queued the same way. A weighment rejected with a 400 or arriving at a full outbox is dropped and counted in `cloud.unsent_weighments` on `/api/status`. `cloud.outbox_pending` is the queue size; `cloud.auth_failing` turns true after 3 consecutive 401/403 replies.
+**Failed uploads are queued.** If an upload fails in a way the cloud may accept later (network error, timeout, 5xx, 408, 429, 401/403, 404), the weighment is stored in SQLite with its `Idempotency-Key` and retried every 30 s until the cloud answers 200 or 201. A weighment that completes while Wi-Fi is offline is queued the same way. A weighment the cloud rejects as invalid (a 400 after the fallbacks, 413, 422, ...) or arriving at a full outbox is dropped and counted in `cloud.unsent_weighments` on `/api/status`. `cloud.outbox_pending` is the queue size; `cloud.auth_failing` turns true after 3 consecutive 401/403 replies.
+
+**Weighing offline is opt-in.** By default the scale is ignored and any active session is aborted while Wi-Fi is down. With `HERMES_OFFLINE_QUEUE=1` the session carries on, the LED stays red until it ends, and the finished weighment goes to the outbox. `scripts/deploy.py` forwards the variable to the Pi when it is set in your local shell.
+
+**ANPR snapshots are cropped.** If Argus returns `results[0].vehicle_box` (`[x1, y1, x2, y2]`), the ANPR snapshot is cropped to that box before upload. Without a box, the full frame is uploaded.
 
 ## Requirements
 
@@ -66,7 +70,7 @@ cd /opt/hermes && ./run.sh        # run in the foreground
 
 ## Wi-Fi fallback
 
-When connectivity checks fail twice in a row, Hermes starts a hotspot named `hermes` (passphrase `HERMES_HOTSPOT_PASS`) and a captive portal at `http://10.42.0.1` (`http://hermes.local`). Joining a network from the portal requires the admin user ID and password. The hotspot stops when the internet returns. While offline, weighing is blocked.
+When connectivity checks fail twice in a row, Hermes starts a hotspot named `hermes` (passphrase `HERMES_HOTSPOT_PASS`) and a captive portal at `http://10.42.0.1` (`http://hermes.local`). Joining a network from the portal requires the admin user ID and password. The hotspot stops when the internet returns. While offline, weighing is blocked unless `HERMES_OFFLINE_QUEUE=1`.
 
 Command-line alternative from a source checkout (deploy removes it from the Pi): `sudo python3 wifi_setup.py --scan`, or `--connect --ssid <SSID> --password <PWD>`, or `--hotspot`.
 
@@ -75,9 +79,9 @@ Command-line alternative from a source checkout (deploy removes it from the Pi):
 | Color | Meaning |
 | :--- | :--- |
 | Green | Idle and online |
-| Red | Weighment in progress |
+| Red | Weighment in progress (also offline with `HERMES_OFFLINE_QUEUE=1`) |
 | Yellow | Offline |
-| Blue | Upload succeeded (10 s) |
+| Blue | Upload succeeded (10 s), also for each outbox row delivered |
 
 GPIO 17 red, 27 green, 22 blue.
 
