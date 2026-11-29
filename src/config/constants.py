@@ -44,6 +44,7 @@ CLOUD_MAX_BODY_BYTES = 4_000_000  # janus rejects bodies over 4 MB; images are t
 CLOUD_AUTH_ALERT_THRESHOLD = 3  # consecutive 401/403 replies before /api/status flags auth_failing
 OUTBOX_MAX_ROWS = 500  # ~250 KB per weighment: bounds the outbox near 125 MB of SD card
 OUTBOX_DRAIN_INTERVAL_S = 30.0
+OFFLINE_QUEUE_ENABLED = os.environ.get("HERMES_OFFLINE_QUEUE", "") == "1"  # weigh while Wi-Fi is down; the outbox delivers later
 DEFAULT_CENTER_ID = 1
 
 DEFAULT_DB_PATH = "data/hermes.db"
