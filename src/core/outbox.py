@@ -20,6 +20,7 @@ from dataclasses import dataclass
 
 from src.config.constants import (
     CLOUD_MAX_IMAGES,
+    LED_CLOUD_SUCCESS_DURATION,
     OUTBOX_DRAIN_INTERVAL_S,
     OUTBOX_MAX_ROWS,
 )
@@ -146,6 +147,7 @@ def note_attempt(key: str) -> None:
 
 def drain_once(stop: threading.Event | None = None) -> None:
     """Replays the oldest rows until the outbox is empty or the cloud pushes back."""
+    from src.devices import led_controller
     from src.integrations.gluvok import (
         is_validation_rejection,
         transmit_entry_multipart,
@@ -157,6 +159,7 @@ def drain_once(stop: threading.Event | None = None) -> None:
         )
         if ok:
             remove(row.key)
+            led_controller.trigger_cloud_success(LED_CLOUD_SUCCESS_DURATION)
             logger.info(f"[Outbox] Delivered weighment {row.key} (entry {entry_id}) after {row.attempts} retries.")
         elif is_validation_rejection(err):
             logger.error(f"[Outbox] Weighment {row.key} rejected by the cloud, dropping it: {err}")
@@ -169,12 +172,20 @@ def drain_once(stop: threading.Event | None = None) -> None:
             return
 
 
+def _may_drain() -> bool:
+    """False while offline (a POST would only burn a timeout) or mid-measurement (blue must not cut into a truck's red)."""
+    from src.core.stability import ScaleState, scale_state_machine
+
+    return scale_state_machine.is_online and scale_state_machine.state != ScaleState.SCALE_STABILIZING
+
+
 def _drain_loop(stop: threading.Event) -> None:
     while True:
         try:
             with _tx() as conn:
                 _publish_pending(conn)  # surface rows left by a previous run before the first pass
-            drain_once(stop)
+            if _may_drain():
+                drain_once(stop)
         except Exception:
             logger.exception("[Outbox] drain pass failed; continuing")
         if stop.wait(OUTBOX_DRAIN_INTERVAL_S):
