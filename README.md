@@ -43,7 +43,7 @@ uv run python scripts/deploy.py --host <user>@<pi-host> \
 
 The device flags sign a new `data/client.lic`. If you already have one, pass only `--host`.
 
-The script syncs the code to `/opt/hermes`, builds the binary on the Pi, deletes all `.py` files there, writes `data/hermes.env` from your local secrets, creates the `hermes` system user with a sudoers drop-in, and installs and starts the `hermes` systemd service.
+Add `--deploy-key <path>` (a read-only GitHub deploy key) on the first deploy. The script checks out the `release` branch into `/opt/hermes`, runs `uv sync`, writes `data/hermes.env` from your local secrets, creates the `hermes` system user with a sudoers drop-in, and installs and starts the `hermes` systemd service and the `hermes-watchtower.timer`. Watchtower then updates the Pi from `release` every 2 minutes; see docs/ARCHITECTURE.md section 6.
 
 **Not yet tested on a Pi:** running as the `hermes` user with the sudoers drop-in. Test a deploy on hardware before relying on it.
 

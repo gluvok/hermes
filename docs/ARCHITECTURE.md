@@ -133,9 +133,12 @@ Package `src/devices/wifi/` drives NetworkManager through `nmcli` (via `sudo -n`
 
 1. Requires `SUPERADMIN_PASS` and `HERMES_HOTSPOT_PASS` in the local environment, or exits.
 2. Optionally signs `data/client.lic` (`--device-id`, `--device-key`, `--center-id`, `--min-weight`) with `scripts/keygen.py`.
-3. Rsyncs the repo to `/opt/hermes`, runs `uv sync`, builds the native binary with Nuitka (`scripts/build.py`), then deletes all `.py` files, `scripts/`, `tests/` and `docs/` on the Pi.
+3. Installs the read-only GitHub deploy key (`--deploy-key`) at `/etc/hermes/deploy_key`, checks out the `release` branch (built by `.github/workflows/release.yml`) into `/opt/hermes` as root, and runs `uv sync --no-dev` with Python installed under `/opt/uv-python`.
 4. Writes `data/hermes.env` (mode 600) and uploads `data/client.lic`.
 5. Creates the system user `hermes` (groups `dialout`, `gpio`, `netdev`), installs `/etc/sudoers.d/hermes` after `visudo -c`, and installs and restarts the `hermes` systemd unit.
+6. Installs `hermes-watchtower.timer`, which runs `scripts/watchtower.py` 2 minutes after boot and then every 2 minutes.
+
+Watchtower fetches `origin/release`. When it has a new commit and the scale is idle, it checks out that commit, runs `uv sync`, restarts `hermes` and waits up to 15 s for `/api/status` to report healthy. If any step fails it restores the previous commit and skips the bad commit until a newer one arrives. `data/` is untracked and survives updates. Pis set up before Watchtower are migrated with `sudo bash scripts/install_watchtower.sh --deploy-key <key>`.
 
 The service runs as user `hermes` with `ProtectSystem=strict`, write access limited to `data/`, `/etc/hosts` and the NetworkManager dnsmasq directory, and `CAP_NET_BIND_SERVICE` for port 80. The sudoers drop-in allows only the commands Hermes runs with `sudo -n`: `nmcli`, the portal's `iptables` rules, `fuser -k -9 80/tcp`, and the `/etc/hosts` and dnsmasq file edits.
 
