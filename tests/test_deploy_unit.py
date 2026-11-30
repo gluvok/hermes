@@ -11,6 +11,8 @@ from scripts.deploy import (
     SUDOERS_PATH,
     build_service_unit,
     build_sudoers,
+    build_watchtower_service,
+    build_watchtower_timer,
     provision_script,
     secrets_env_text,
 )
@@ -129,6 +131,26 @@ def test_sudoers_covers_every_sudo_argv_the_code_runs(monkeypatch: pytest.Monkey
         binary = argv[0] if argv[0].startswith("/") else f"/usr/bin/{argv[0]}"
         assert " ".join([binary, *argv[1:]]) in allowed or binary == "/usr/bin/nmcli", argv
     assert "/usr/bin/nmcli" in allowed
+
+
+def test_watchtower_units_poll_every_two_minutes() -> None:
+    svc = build_watchtower_service(TARGET)
+    timer = build_watchtower_timer()
+    assert (
+        f"ExecStart=/usr/bin/python3 {TARGET}/scripts/watchtower.py --target {TARGET} "
+        "--repo-url git@github.com:gluvok/hermes.git --branch release\n"
+    ) in svc
+    assert "--branch staging\n" in build_watchtower_service(TARGET, branch="staging")
+    assert "Type=oneshot\n" in svc
+    assert "OnUnitActiveSec=2min\n" in timer
+    assert "Unit=hermes-watchtower.service\n" in timer
+
+
+def test_provisioning_enables_watchtower_timer() -> None:
+    script = provision_script(TARGET)
+    assert "hermes-watchtower.service /etc/systemd/system/hermes-watchtower.service" in script
+    assert "hermes-watchtower.timer /etc/systemd/system/hermes-watchtower.timer" in script
+    assert "systemctl enable --now hermes-watchtower.timer" in script
 
 
 def test_secrets_env_text_forwards_optional_runtime_overrides(monkeypatch: pytest.MonkeyPatch) -> None:

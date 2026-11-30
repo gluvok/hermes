@@ -8,7 +8,7 @@ Module-by-module map of the code. For behavior and data flow, read [ARCHITECTURE
 main.py                 Entry point: setup(), loop(), thread supervision, shutdown
 wifi_setup.py           Standalone CLI: --scan, --connect, --hotspot
 run.sh                  Launcher: bin/hermes if built, else uv run, else python3
-scripts/                build.py (Nuitka), deploy.py, keygen.py, package.py
+scripts/                build.py (Nuitka), deploy.py, watchtower.py, install_watchtower.sh, keygen.py, package.py
 src/config/             Settings, license, SQLite overrides
 src/core/               Session, stability machine, telemetry, DB init, Wi-Fi vault, logging
 src/devices/            scale.py, camera.py, led/, wifi/
@@ -121,7 +121,9 @@ Files: `app.py` (`create_app`, security headers, error handlers), `server.py` (`
 ## Scripts
 
 - `build.py`: Nuitka build of `main.py` and `src/` into `dist/hermes` (or `--output-dir`); `--run` launches it.
-- `deploy.py`: see ARCHITECTURE section 6. Builds the systemd unit, sudoers file and provisioning script.
+- `deploy.py`: see ARCHITECTURE section 6. Builds the systemd unit, sudoers file, Watchtower units and provisioning script.
+- `watchtower.py`: on-Pi updater run by `hermes-watchtower.timer`; tracks `origin/release` with weighment deferral and rollback.
+- `install_watchtower.sh`: one-time migration of an already-provisioned Pi to Watchtower.
 - `keygen.py`: `generate_client_license(...)` writes a signed `data/client.lic`.
 - `package.py`: builds a release tarball.
 
@@ -133,6 +135,6 @@ Files: `app.py` (`create_app`, security headers, error handlers), `server.py` (`
 - ANPR and cloud: `test_anpr_async`, `test_anpr_client`, `test_anpr_status_counts`, `test_cloud_post`, `test_camera`, `test_image_compressor`
 - Web: `test_web_server`, `test_auth_rate_limit`, `test_logout`, `test_security_headers`, `test_validation`
 - Wi-Fi: `test_wifi_manager`, `test_wifi_hotspot`, `test_wifi_portal`, `test_wifi_capport`, `test_wifi_vault`
-- Other: `test_credentials` (no credential literals outside `tests/`, secrets required), `test_deploy_unit`, `test_license`, `test_logger`, `test_rgb_led`
+- Other: `test_credentials` (no credential literals outside `tests/`, secrets required), `test_deploy_unit`, `test_watchtower`, `test_license`, `test_logger`, `test_rgb_led`
 
 Before committing, run `uv run ruff check --fix`, `uv run ty check` and `uv run pytest`.

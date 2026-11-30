@@ -7,6 +7,8 @@ if [ -d ".venv" ]; then
 fi
 if [ -x "$DIR/bin/hermes" ]; then
     exec "$DIR/bin/hermes" "$@"
+elif [ -x "$DIR/.venv/bin/python" ]; then
+    exec "$DIR/.venv/bin/python" main.py "$@"
 elif command -v uv >/dev/null 2>&1; then
     exec uv run python main.py "$@"
 else
