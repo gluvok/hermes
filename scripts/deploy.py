@@ -1,24 +1,16 @@
-"""deploy.py — 1-command remote Pi deploy: keygen, git release sync, systemd + watchtower."""
+"""deploy.py — 1-command remote Pi deploy: keygen, compile, systemd, purge source."""
 from __future__ import annotations
 
 import argparse
 import math
 import os
 import re
-import shlex
 import subprocess
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+EXCLUDES = ["--exclude=.venv", "--exclude=dist", "--exclude=__pycache__", "--exclude=.git", "--exclude=tests", "--exclude=docs", "--exclude=*.db"]
 
-from scripts.watchtower import (
-    DEFAULT_BRANCH,
-    DEFAULT_DEPLOY_KEY,
-    DEFAULT_KNOWN_HOSTS,
-    DEFAULT_REPO_URL,
-    UV_PYTHON_INSTALL_DIR,
-    git_ssh_command,
-)
 
 REQUIRED_SECRETS = ("SUPERADMIN_PASS", "HERMES_HOTSPOT_PASS")
 OPTIONAL_ENV_VARS = ("GLUVOK_BASE_URL", "ANPR_SERVER_TIMEOUT")  # forwarded only when set locally
@@ -101,37 +93,8 @@ def build_sudoers(iface: str = "wlan0") -> str:
     return "\n".join(lines + [f"{SERVICE_USER} ALL=(root) NOPASSWD: {c}" for c in dict.fromkeys(cmds)]) + "\n"
 
 
-def build_watchtower_service(target: str, repo_url: str = DEFAULT_REPO_URL, branch: str = DEFAULT_BRANCH) -> str:
-    """Oneshot unit for scripts/watchtower.py; shared by deploy.py and install_watchtower.sh."""
-    return (
-        "[Unit]\n"
-        "Description=Hermes Watchtower Auto-Updater\n"
-        "After=network-online.target hermes.service\n"
-        "Wants=network-online.target\n"
-        "[Service]\n"
-        "Type=oneshot\n"
-        f"WorkingDirectory={target}\n"
-        f"ExecStart=/usr/bin/python3 {target}/scripts/watchtower.py --target {target} --repo-url {repo_url} --branch {branch}\n"
-        "StandardOutput=journal\n"
-        "StandardError=journal\n"
-    )
-
-
-def build_watchtower_timer() -> str:
-    return (
-        "[Unit]\n"
-        "Description=Poll origin/release every 2 minutes for Hermes updates\n"
-        "[Timer]\n"
-        "OnBootSec=2min\n"
-        "OnUnitActiveSec=2min\n"
-        "Unit=hermes-watchtower.service\n"
-        "[Install]\n"
-        "WantedBy=timers.target\n"
-    )
-
-
 def provision_script(target: str) -> str:
-    """Remote root-side setup: user, ownership, validated sudoers, unit & watchtower install. Safe to re-run."""
+    """Remote root-side setup: user, ownership, validated sudoers, unit install. Safe to re-run."""
     from src.devices.wifi.portal_capport import NM_DNSMASQ_DIR
 
     groups = " ".join(SERVICE_GROUPS)
@@ -143,106 +106,51 @@ def provision_script(target: str) -> str:
         f"sudo chown -R {SERVICE_USER}:{SERVICE_USER} {target}/data; sudo chmod 600 {target}/data/hermes.env; "
         "sudo visudo -cf ~/hermes.sudoers; "  # set -e: a rejected file aborts before install
         f"sudo install -m 0440 -o root -g root ~/hermes.sudoers {SUDOERS_PATH}.new; sudo mv {SUDOERS_PATH}.new {SUDOERS_PATH}; rm -f ~/hermes.sudoers; "
-        "sudo mv /tmp/hermes.service /etc/systemd/system/hermes.service; "
-        "sudo mv /tmp/hermes-watchtower.service /etc/systemd/system/hermes-watchtower.service; "
-        "sudo mv /tmp/hermes-watchtower.timer /etc/systemd/system/hermes-watchtower.timer; "
-        "sudo systemctl daemon-reload; "
-        "sudo systemctl enable hermes; sudo systemctl restart hermes; "
-        "sudo systemctl enable --now hermes-watchtower.timer"
+        "sudo mv /tmp/hermes.service /etc/systemd/system/hermes.service; sudo systemctl daemon-reload; "
+        "sudo systemctl enable hermes; sudo systemctl restart hermes"
     )
 
 
-def deploy_remote(
-    host: str,
-    target: str = "/opt/hermes",
-    lic: str = "data/client.lic",
-    iface: str = "wlan0",
-    deploy_key: str | None = None,
-) -> None:
+def deploy_remote(host: str, target: str = "/opt/hermes", lic: str = "data/client.lic", iface: str = "wlan0") -> None:
     env_text = secrets_env_text()
-    print(f"[Deploy] 1. Preparing {target}, git, uv, and deploy key on {host}...")
+    print(f"[Deploy] 1. Preparing {target} on {host}...")
     prep = (
-        f"set -e; sudo mkdir -p {target} /etc/hermes && sudo chmod 700 /etc/hermes; "
-        # Watchtower runs git as root via systemd; git refuses repos whose top dir is owned by another user.
-        f"sudo chown root:root {target}; "
-        "command -v git >/dev/null || (sudo apt-get update -qq && sudo apt-get install -y -qq git); "
-        "export PATH=\"$HOME/.local/bin:$PATH\"; "
-        "command -v uv >/dev/null || curl -LsSf https://astral.sh/uv/install.sh | sh; "
-        "if [ ! -x /usr/local/bin/uv ]; then sudo ln -sf \"$(command -v uv)\" /usr/local/bin/uv; fi"
+        f"sudo mkdir -p {target} && sudo chown -R $USER:$USER {target}; "
+        f"command -v ccache >/dev/null || (sudo apt-get update -qq && sudo apt-get install -y -qq ccache) || true; "
+        f"export PATH=\"$HOME/.local/bin:$PATH\"; command -v uv >/dev/null || curl -LsSf https://astral.sh/uv/install.sh | sh"
     )
     run_cmd(["ssh", "-t", host, prep])
-
-    if deploy_key:
-        if not os.path.isfile(deploy_key):
-            print(f"[Deploy] Deploy key not found: {deploy_key}", file=sys.stderr)
-            sys.exit(1)
-        run_cmd(["scp", deploy_key, f"{host}:/tmp/hermes_deploy_key"])
-        run_cmd(["ssh", "-t", host, f"sudo install -m 0600 -o root -g root /tmp/hermes_deploy_key {DEFAULT_DEPLOY_KEY} && rm -f /tmp/hermes_deploy_key"])
-    else:
-        run_cmd([
-            "ssh",
-            "-t",
-            host,
-            f"sudo test -f {DEFAULT_DEPLOY_KEY} || (echo '[Deploy] Missing {DEFAULT_DEPLOY_KEY}. Pass --deploy-key <path>.' >&2; exit 1)",
-        ])
-
-    print(f"[Deploy] 2. Syncing {DEFAULT_REPO_URL} ({DEFAULT_BRANCH}) to {host}:{target}...")
-    git_ssh = git_ssh_command(DEFAULT_DEPLOY_KEY, DEFAULT_KNOWN_HOSTS)
-    sync_repo = (
-        "set -e; "
-        f"if [ ! -d {target}/.git ]; then sudo git -C {target} init; fi; "
-        f"sudo git -C {target} remote set-url origin {DEFAULT_REPO_URL} 2>/dev/null || sudo git -C {target} remote add origin {DEFAULT_REPO_URL}; "
-        f"sudo env GIT_SSH_COMMAND={shlex.quote(git_ssh)} git -C {target} fetch origin {DEFAULT_BRANCH}; "
-        f"sudo git -C {target} checkout -f -B {DEFAULT_BRANCH} origin/{DEFAULT_BRANCH}"
-    )
-    run_cmd(["ssh", "-t", host, sync_repo])
-
-    print(f"[Deploy] 3. Syncing Python environment in {target}...")
+    print(f"[Deploy] 2. Syncing source to {host}:{target}...")
+    run_cmd(["rsync", "-avz", "--delete", *EXCLUDES, "./", f"{host}:{target}/"])
+    print(f"[Deploy] 3. Compiling binary into {target}/bin/ and purging source...")
     build = (
-        f"set -e; cd {target} && sudo UV_PYTHON_INSTALL_DIR={UV_PYTHON_INSTALL_DIR} /usr/local/bin/uv sync --no-dev && "
-        f"sudo rm -f {target}/bin/hermes && sudo chmod +x {target}/run.sh"
+        f"set -e; export PATH=\"$HOME/.local/bin:$PATH\"; cd {target} && uv sync && uv run python scripts/build.py --output-dir={target}/bin && chmod +x {target}/run.sh {target}/bin/hermes; "
+        f"rm -f {target}/bin/hermes.sh; find {target} -maxdepth 1 -name '*.py' -delete && find {target}/src -name '*.py' -delete; rm -rf {target}/scripts {target}/tests {target}/docs; "
+        f"echo '[Deploy] Source purged! Only bin/hermes and run.sh remain at {target}.'"
     )
     run_cmd(["ssh", "-t", host, build])
-
-    print("[Deploy] 4. Provisioning systemd services, watchtower timer & client license...")
+    print("[Deploy] 4. Provisioning systemd service & client license...")
     os.makedirs("dist", exist_ok=True)
-    with open("dist/hermes.service", "w", encoding="utf-8") as f:
-        f.write(build_service_unit(target))
-    with open("dist/hermes.sudoers", "w", encoding="utf-8") as f:
-        f.write(build_sudoers(iface))
-    with open("dist/hermes-watchtower.service", "w", encoding="utf-8") as f:
-        f.write(build_watchtower_service(target))
-    with open("dist/hermes-watchtower.timer", "w", encoding="utf-8") as f:
-        f.write(build_watchtower_timer())
-
-    run_cmd(["ssh", host, f"sudo mkdir -p {target}/data && umask 077 && sudo tee {target}/data/hermes.env >/dev/null"], input=env_text)
+    with open("dist/hermes.service", "w", encoding="utf-8") as f: f.write(build_service_unit(target))
+    with open("dist/hermes.sudoers", "w", encoding="utf-8") as f: f.write(build_sudoers(iface))
+    run_cmd(["ssh", host, f"umask 077 && mkdir -p {target}/data && cat > {target}/data/hermes.env"], input=env_text)
     if os.path.exists(lic):
-        run_cmd(["scp", lic, f"{host}:/tmp/client.lic"])
-        run_cmd(["ssh", "-t", host, f"sudo mv /tmp/client.lic {target}/data/client.lic"])
+        run_cmd(["scp", lic, f"{host}:{target}/data/client.lic"])
     run_cmd(["scp", "dist/hermes.service", f"{host}:/tmp/hermes.service"])
-    run_cmd(["scp", "dist/hermes-watchtower.service", f"{host}:/tmp/hermes-watchtower.service"])
-    run_cmd(["scp", "dist/hermes-watchtower.timer", f"{host}:/tmp/hermes-watchtower.timer"])
     run_cmd(["scp", "dist/hermes.sudoers", f"{host}:hermes.sudoers"])  # home dir, not shared /tmp
     run_cmd(["ssh", "-t", host, provision_script(target)])
-    print(f"\n[Deploy] Complete! Hermes ({DEFAULT_BRANCH}) & Watchtower active on {host} via {target}/run.sh.")
+    print(f"\n[Deploy] Complete! Hermes active & running 24/7 on {host} via {target}/run.sh.")
 
 
 def main() -> None:
     p = argparse.ArgumentParser(description="Hermes 1-Command Pi Deployer")
-    p.add_argument("--host", required=True)
-    p.add_argument("--target", default="/opt/hermes")
-    p.add_argument("--license", default="data/client.lic")
-    p.add_argument("--wifi-iface", default="wlan0", help="Wi-Fi device name (sudoers pins it)")
-    p.add_argument("--deploy-key", help=f"Path to read-only GitHub deploy private key to install at {DEFAULT_DEPLOY_KEY}")
-    p.add_argument("--device-id")
-    p.add_argument("--device-key")
-    p.add_argument("--center-id", type=int)
-    p.add_argument("--min-weight", type=float, default=70.0)
+    p.add_argument("--host", required=True); p.add_argument("--target", default="/opt/hermes"); p.add_argument("--license", default="data/client.lic"); p.add_argument("--wifi-iface", default="wlan0", help="Wi-Fi device name (sudoers pins it)")
+    p.add_argument("--device-id"); p.add_argument("--device-key"); p.add_argument("--center-id", type=int); p.add_argument("--min-weight", type=float, default=70.0)
     a = p.parse_args()
     if a.device_id and a.device_key and a.center_id:
         from scripts.keygen import generate_client_license
         generate_client_license(a.device_id, a.device_key, a.center_id, a.min_weight, output_path=a.license)
-    deploy_remote(a.host, a.target, a.license, a.wifi_iface, a.deploy_key)
+    deploy_remote(a.host, a.target, a.license, a.wifi_iface)
 
 
 if __name__ == "__main__":
