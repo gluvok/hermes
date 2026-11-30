@@ -11,12 +11,10 @@ from __future__ import annotations
 
 import threading
 import time
+from collections import deque
 from typing import Any
 
-_system_events: list[dict[str, str]] = []
-_events_lock = threading.Lock()
-
-_latest_weighment: dict[str, Any] = {
+_DEFAULT_WEIGHMENT: dict[str, Any] = {
     "session_id": None,
     "plate": None,
     "weight": 0.0,
@@ -24,6 +22,11 @@ _latest_weighment: dict[str, Any] = {
     "is_error": False,
     "status_code": "READY",
 }
+
+_system_events: deque[dict[str, str]] = deque(maxlen=20)
+_events_lock = threading.Lock()
+
+_latest_weighment: dict[str, Any] = dict(_DEFAULT_WEIGHMENT)
 _error_counts: dict[str, int] = {}
 # Weighments that finished but never reached the cloud (offline, failed or errored upload).
 _unsent_weighments = 0
@@ -33,8 +36,6 @@ _live_lock = threading.Lock()
 def record_system_event(source: str, message: str) -> None:
     """Appends an event to the circular telemetry log (max 20 entries)."""
     with _events_lock:
-        if len(_system_events) >= 20:
-            _system_events.pop(0)
         _system_events.append({
             "time": time.strftime("%H:%M:%S"),
             "source": source,
@@ -106,12 +107,7 @@ def reset_telemetry() -> None:
         _system_events.clear()
     with _live_lock:
         _unsent_weighments = 0
-        _latest_weighment["session_id"] = None
-        _latest_weighment["plate"] = None
-        _latest_weighment["weight"] = 0.0
-        _latest_weighment["timestamp"] = None
-        _latest_weighment["is_error"] = False
-        _latest_weighment["status_code"] = "READY"
+        _latest_weighment.update(_DEFAULT_WEIGHMENT)
         _error_counts.clear()
 
 

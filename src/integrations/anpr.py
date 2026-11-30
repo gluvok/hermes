@@ -9,7 +9,6 @@ from __future__ import annotations
 
 import json
 import logging
-import math
 import time
 from collections import Counter
 from collections.abc import Callable, Sequence
@@ -20,6 +19,7 @@ import requests
 
 from src.config import config
 from src.config.constants import ANPR_SERVER_TIMEOUT
+from src.services.image_compressor import parse_box as _parse_vehicle_box
 
 logger = logging.getLogger(__name__)
 
@@ -52,24 +52,6 @@ def _plate_from_flat_keys(data: dict) -> tuple[str, str] | None:
             logger.info(f"[ANPR] Server returned plate: '{plate_clean}' (key='{key}')")
             return plate_clean, "SUCCESS"
     return None
-
-
-def _parse_vehicle_box(raw_box: object) -> tuple[int, int, int, int] | None:
-    """Validate and convert a raw [x1, y1, x2, y2] bounding box to ints, or return None."""
-    if not isinstance(raw_box, (list, tuple)) or len(raw_box) != 4:
-        return None
-    coords: list[int] = []
-    for val in raw_box:
-        if isinstance(val, bool) or not isinstance(val, (int, float)):
-            return None
-        fval = float(val)
-        if not math.isfinite(fval):
-            return None
-        coords.append(round(fval))
-    x1, y1, x2, y2 = coords
-    if x2 <= x1 or y2 <= y1:
-        return None
-    return (x1, y1, x2, y2)
 
 
 def _extract_plate_from_dict(
@@ -126,9 +108,9 @@ def _parse_anpr_response(
             )
             if isinstance(data, dict):
                 return _extract_plate_from_dict(data, meta_out=meta_out)
-            elif isinstance(data, list) and len(data) > 0 and isinstance(data[0], dict):
+            if isinstance(data, list) and data and isinstance(data[0], dict):
                 return _extract_plate_from_dict(data[0], meta_out=meta_out)
-            elif isinstance(data, str) and data.strip():
+            if isinstance(data, str) and data.strip():
                 return data.strip().upper(), "SUCCESS"
         except (ValueError, KeyError, json.JSONDecodeError, TypeError) as parse_err:
             logger.info(
@@ -174,10 +156,8 @@ def send_frame_to_anpr_server(
     start_time = time.time()
     try:
         files = {"file": ("frame.jpg", image_bytes, "image/jpeg")}
-        if session is not None:
-            response = session.post(target_url, files=files, timeout=timeout)
-        else:
-            response = requests.post(target_url, files=files, timeout=timeout)
+        requester = session if session is not None else requests
+        response = requester.post(target_url, files=files, timeout=timeout)
         elapsed_ms = (time.time() - start_time) * 1000.0
         return _parse_anpr_response(response, elapsed_ms=elapsed_ms, meta_out=meta_out)
     except requests.exceptions.Timeout:
@@ -207,17 +187,13 @@ def send_and_record_anpr_frame(
     )
     t0 = time.time()
     vehicle_box: tuple[int, int, int, int] | None = None
-    meta_out: dict[str, Any] = {}
+    meta_out: dict[str, Any] | None = {} if box_callback is not None else None
     try:
-        if box_callback is not None:
-            plate, status_code = send_frame_to_anpr_server(
-                image_bytes, server_url=server_url, session=session, meta_out=meta_out
-            )
+        plate, status_code = send_frame_to_anpr_server(
+            image_bytes, server_url=server_url, session=session, meta_out=meta_out
+        )
+        if meta_out is not None:
             vehicle_box = meta_out.get("vehicle_box")
-        else:
-            plate, status_code = send_frame_to_anpr_server(
-                image_bytes, server_url=server_url, session=session
-            )
     except (requests.RequestException, OSError, ValueError, RuntimeError) as exc:
         logger.error(f"[ANPR] Worker error for session {session_id} cam {cam_idx}: {exc}")
         plate, status_code = None, "ANPR_WORKER_ERROR"

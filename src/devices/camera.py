@@ -48,8 +48,7 @@ def fetch_image_bytes(camera_url: str, timeout: float = CAMERA_TIMEOUT) -> bytes
 
     if camera_url.lower().startswith("rtsp://"):
         return _fetch_rtsp_frame(camera_url, timeout)
-    else:
-        return _fetch_http_snapshot(camera_url, timeout)
+    return _fetch_http_snapshot(camera_url, timeout)
 
 
 def _fetch_http_snapshot(url: str, timeout: float) -> bytes | None:
@@ -59,9 +58,8 @@ def _fetch_http_snapshot(url: str, timeout: float) -> bytes | None:
         response = requests.get(url, timeout=timeout, verify=False)
         if response.status_code == 200 and response.content:
             return response.content
-        else:
-            logger.warning(f"[Camera] HTTP fetch failed for {_mask(url)}: Status {response.status_code}")
-            return None
+        logger.warning(f"[Camera] HTTP fetch failed for {_mask(url)}: Status {response.status_code}")
+        return None
     except requests.RequestException as e:
         logger.error(f"[Camera] Exception fetching snapshot from {_mask(url)}: {_mask(e)}")
         return None

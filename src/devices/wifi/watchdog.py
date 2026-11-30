@@ -1,6 +1,7 @@
 """watchdog.py — Flap-debounced background Wi-Fi connectivity watchdog."""
 from __future__ import annotations
 
+import importlib
 import logging
 import threading
 import time
@@ -18,7 +19,7 @@ def notify_network_status(online: bool) -> None:
     """State machine first, so an LED fault can't stop the weighment from going offline (#13)."""
     for mod, attr in (("src.core.stability", "scale_state_machine"), ("src.devices.led", "led_controller")):
         try:
-            getattr(__import__(mod, fromlist=[attr]), attr).set_network_status(online)
+            getattr(importlib.import_module(mod), attr).set_network_status(online)
         except Exception:
             logger.exception("[Watchdog] %s.set_network_status failed", attr)
 

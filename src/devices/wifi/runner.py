@@ -34,11 +34,18 @@ def get_wifi_interface() -> str:
     return "wlan0"
 
 
+def sudo_prefix() -> list[str]:
+    """Return ['sudo', '-n'] when unprivileged and sudo is available."""
+    if getattr(os, "geteuid", lambda: 0)() != 0 and shutil.which("sudo"):
+        return ["sudo", "-n"]
+    return []
+
+
 def run_nmcli(args: list[str], timeout: float = 15.0, warn: bool = True) -> tuple[int, str]:
     """Execute nmcli command with exclusive locking."""
     if not is_nmcli_available() or SIMULATION_STATE["enabled"]:
         return 0, "Simulation OK"
-    pfx = ["sudo", "-n"] if getattr(os, "geteuid", lambda: 0)() != 0 and shutil.which("sudo") else []
+    pfx = sudo_prefix()
     with nmcli_lock:
         try:
             res = subprocess.run(pfx + ["nmcli"] + args, capture_output=True, text=True, timeout=timeout, check=False)
@@ -52,4 +59,4 @@ def run_nmcli(args: list[str], timeout: float = 15.0, warn: bool = True) -> tupl
             return 1, str(e)
 
 
-__all__ = ["SIMULATION_STATE", "get_wifi_interface", "is_nmcli_available", "is_nmcli_busy", "run_nmcli"]
+__all__ = ["SIMULATION_STATE", "get_wifi_interface", "is_nmcli_available", "is_nmcli_busy", "run_nmcli", "sudo_prefix"]

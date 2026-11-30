@@ -25,7 +25,10 @@ OPTIONAL_ENV_VARS = ("GLUVOK_BASE_URL", "ANPR_SERVER_TIMEOUT")  # forwarded only
 SERVICE_USER = "hermes"
 SERVICE_GROUPS = ("dialout", "gpio", "netdev")  # UART, /dev/gpiochip*, NetworkManager polkit
 SUDOERS_PATH = "/etc/sudoers.d/hermes"
-PORTAL_FALLBACK_PORT = 8088  # CaptiveHTTPServer binds this when :80 is taken
+
+
+def _escape_env_value(value: str) -> str:
+    return value.replace("\\", "\\\\").replace('"', '\\"')
 
 
 def run_cmd(cmd: list[str], input: str | None = None) -> None:
@@ -40,7 +43,6 @@ def secrets_env_text() -> str:
     if missing:
         print(f"[Deploy] Set {', '.join(missing)} in your local environment first.", file=sys.stderr)
         sys.exit(1)
-    esc = lambda v: v.replace("\\", "\\\\").replace('"', '\\"')
     env = {n: v for n in (*REQUIRED_SECRETS, *OPTIONAL_ENV_VARS) if (v := os.environ.get(n))}
     for n, v in env.items():
         if any(c in v for c in "\r\n\0"):  # a newline would inject extra EnvironmentFile lines
@@ -54,7 +56,7 @@ def secrets_env_text() -> str:
         if not ok:
             print("[Deploy] ANPR_SERVER_TIMEOUT must be a positive number of seconds.", file=sys.stderr)
             sys.exit(1)
-    return "".join(f'{n}="{esc(v)}"\n' for n, v in env.items())
+    return "".join(f'{n}="{_escape_env_value(v)}"\n' for n, v in env.items())
 
 
 def build_service_unit(target: str) -> str:
@@ -84,7 +86,11 @@ def build_sudoers(iface: str = "wlan0") -> str:
     """Exactly the argv Hermes runs via `sudo -n` (src/devices/wifi/runner, portal_redirect/hosts/capport)."""
     if not re.fullmatch(r"[A-Za-z0-9_.-]{1,15}", iface):
         raise ValueError(f"Unsafe interface name: {iface!r}")
-    from src.devices.wifi.constants import DEFAULT_DNS_PORT, DEFAULT_PORTAL_PORT
+    from src.devices.wifi.constants import (
+        DEFAULT_DNS_PORT,
+        DEFAULT_PORTAL_FALLBACK_PORT,
+        DEFAULT_PORTAL_PORT,
+    )
     from src.devices.wifi.portal_capport import NM_CAPPORT_FILE, NM_DNSMASQ_DIR
     from src.devices.wifi.portal_hosts import DEFAULT_HOSTS
 
@@ -93,7 +99,7 @@ def build_sudoers(iface: str = "wlan0") -> str:
     cmds = ["/usr/bin/nmcli", "/usr/bin/fuser -k -9 80/tcp", f"/usr/bin/tee {DEFAULT_HOSTS}", f"/usr/bin/mkdir -p {NM_DNSMASQ_DIR}",
             f"/usr/bin/tee {NM_CAPPORT_FILE}", f"/usr/bin/rm -f {NM_CAPPORT_FILE}"]
     cmds += [f"{ipt} {op} {r}" for op in ("-A", "-D") for r in dns]
-    for port in (DEFAULT_PORTAL_PORT, PORTAL_FALLBACK_PORT):  # portal_redirect: -D always, -A http only off :80
+    for port in (DEFAULT_PORTAL_PORT, DEFAULT_PORTAL_FALLBACK_PORT):  # portal_redirect: -D always, -A http only off :80
         http = [f"PREROUTING -i {iface} -p tcp --dport 80 {nat} {port}", f"OUTPUT -p tcp -o lo --dport 80 {nat} {port}",
                 f"OUTPUT -p tcp -d 10.42.0.1 --dport 80 {nat} {port}"]
         cmds += [f"{ipt} -D {r}" for r in http] + ([f"{ipt} -A {r}" for r in http] if port != 80 else [])
@@ -206,22 +212,22 @@ def deploy_remote(
 
     print("[Deploy] 4. Provisioning systemd services, watchtower timer & client license...")
     os.makedirs("dist", exist_ok=True)
-    with open("dist/hermes.service", "w", encoding="utf-8") as f:
-        f.write(build_service_unit(target))
-    with open("dist/hermes.sudoers", "w", encoding="utf-8") as f:
-        f.write(build_sudoers(iface))
-    with open("dist/hermes-watchtower.service", "w", encoding="utf-8") as f:
-        f.write(build_watchtower_service(target))
-    with open("dist/hermes-watchtower.timer", "w", encoding="utf-8") as f:
-        f.write(build_watchtower_timer())
+    artifacts = {
+        "hermes.service": build_service_unit(target),
+        "hermes.sudoers": build_sudoers(iface),
+        "hermes-watchtower.service": build_watchtower_service(target),
+        "hermes-watchtower.timer": build_watchtower_timer(),
+    }
+    for name, content in artifacts.items():
+        with open(f"dist/{name}", "w", encoding="utf-8") as f:
+            f.write(content)
 
     run_cmd(["ssh", host, f"sudo mkdir -p {target}/data && umask 077 && sudo tee {target}/data/hermes.env >/dev/null"], input=env_text)
     if os.path.exists(lic):
         run_cmd(["scp", lic, f"{host}:/tmp/client.lic"])
         run_cmd(["ssh", "-t", host, f"sudo mv /tmp/client.lic {target}/data/client.lic"])
-    run_cmd(["scp", "dist/hermes.service", f"{host}:/tmp/hermes.service"])
-    run_cmd(["scp", "dist/hermes-watchtower.service", f"{host}:/tmp/hermes-watchtower.service"])
-    run_cmd(["scp", "dist/hermes-watchtower.timer", f"{host}:/tmp/hermes-watchtower.timer"])
+    for unit in ("hermes.service", "hermes-watchtower.service", "hermes-watchtower.timer"):
+        run_cmd(["scp", f"dist/{unit}", f"{host}:/tmp/{unit}"])
     run_cmd(["scp", "dist/hermes.sudoers", f"{host}:hermes.sudoers"])  # home dir, not shared /tmp
     run_cmd(["ssh", "-t", host, provision_script(target)])
     print(f"\n[Deploy] Complete! Hermes ({DEFAULT_BRANCH}) & Watchtower active on {host} via {target}/run.sh.")

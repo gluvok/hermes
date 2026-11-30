@@ -54,3 +54,11 @@ def test_accepts_serial_devices(port):
 )
 def test_rejects_non_serial_paths(port):
     assert validate_config_payload({"serial_port": port})[0] is False
+
+
+@pytest.mark.parametrize("field", ["stability_duration", "stability_tolerance"])
+@pytest.mark.parametrize("bad_val", [True, False, float("nan"), float("inf")])
+def test_rejects_boolean_and_non_finite_stability_values(field, bad_val):
+    ok, err = validate_config_payload({field: bad_val})
+    assert ok is False
+    assert err is not None

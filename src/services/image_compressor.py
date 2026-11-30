@@ -1,4 +1,4 @@
-"""image_compressor.py — High-clarity JPEG compression for fleet camera captures."""
+"""image_compressor.py — High-clarity JPEG compression and vehicle-box cropping."""
 from __future__ import annotations
 
 import io
@@ -8,21 +8,24 @@ from collections.abc import Sequence
 from PIL import Image, ImageOps
 
 
-def _parse_box(box: Sequence[int | float] | None) -> tuple[int, int, int, int] | None:
-    """Validate box as 4 finite numbers [x1, y1, x2, y2] and round to ints."""
-    if box is None or isinstance(box, (str, bytes, bytearray)) or not isinstance(box, Sequence):
+def parse_box(raw_box: object) -> tuple[int, int, int, int] | None:
+    """Validate [x1, y1, x2, y2] as 4 finite numbers, round to ints, and require non-empty area."""
+    if raw_box is None or isinstance(raw_box, (str, bytes, bytearray)) or not isinstance(raw_box, Sequence):
         return None
-    if len(box) != 4:
+    if len(raw_box) != 4:
         return None
     coords: list[int] = []
-    for val in box:
+    for val in raw_box:
         if isinstance(val, bool) or not isinstance(val, (int, float)):
             return None
         fval = float(val)
         if not math.isfinite(fval):
             return None
         coords.append(round(fval))
-    return coords[0], coords[1], coords[2], coords[3]
+    x1, y1, x2, y2 = coords
+    if x2 <= x1 or y2 <= y1:
+        return None
+    return (x1, y1, x2, y2)
 
 
 def compress_image_bytes(
@@ -37,7 +40,7 @@ def compress_image_bytes(
         with Image.open(io.BytesIO(image_bytes)) as img:
             # reducing_gap=1.0 lets libjpeg-turbo DCT-downscale (draft) before LANCZOS; no-op if already small
             img.thumbnail((max_dim, max_dim), Image.Resampling.LANCZOS, reducing_gap=1.0)
-            rgb = ImageOps.exif_transpose(img).convert("RGB")  # honour EXIF orientation, as cv2.IMREAD_COLOR did
+            rgb = ImageOps.exif_transpose(img).convert("RGB")
         out = io.BytesIO()
         rgb.save(out, "JPEG", quality=quality, optimize=True)
         return out.getvalue()
@@ -53,13 +56,13 @@ def crop_image_bytes(
     """Crop image_bytes to [x1, y1, x2, y2] (clamped to bounds) and encode as JPEG."""
     if not image_bytes:
         return image_bytes
-    parsed = _parse_box(box)
+    parsed = parse_box(box)
     if parsed is None:
         return image_bytes
 
     try:
         with Image.open(io.BytesIO(image_bytes)) as img:
-            # Box coordinates refer to the EXIF-oriented frame, as cv2.IMREAD_COLOR decoded it.
+            # Box coordinates refer to the EXIF-oriented frame.
             rgb = ImageOps.exif_transpose(img).convert("RGB")
         w, h = rgb.size
         x1, y1, x2, y2 = parsed
@@ -76,3 +79,6 @@ def crop_image_bytes(
         return out.getvalue()
     except (OSError, ValueError, Image.DecompressionBombError):
         return image_bytes
+
+
+__all__ = ["compress_image_bytes", "crop_image_bytes", "parse_box"]

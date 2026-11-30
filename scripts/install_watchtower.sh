@@ -13,10 +13,10 @@ SRC_KEY=""
 
 while [[ $# -gt 0 ]]; do
     case "$1" in
-        --deploy-key) SRC_KEY="$2"; shift 2 ;;
-        --target) TARGET="$2"; shift 2 ;;
-        --repo) REPO_URL="$2"; shift 2 ;;
-        --branch) BRANCH="$2"; shift 2 ;;
+        --deploy-key) [[ $# -ge 2 ]] || { echo "Missing value for $1" >&2; exit 2; }; SRC_KEY="$2"; shift 2 ;;
+        --target) [[ $# -ge 2 ]] || { echo "Missing value for $1" >&2; exit 2; }; TARGET="$2"; shift 2 ;;
+        --repo) [[ $# -ge 2 ]] || { echo "Missing value for $1" >&2; exit 2; }; REPO_URL="$2"; shift 2 ;;
+        --branch) [[ $# -ge 2 ]] || { echo "Missing value for $1" >&2; exit 2; }; BRANCH="$2"; shift 2 ;;
         *) echo "Unknown option: $1" >&2; exit 2 ;;
     esac
 done
@@ -59,16 +59,20 @@ if [[ ! -x /usr/local/bin/uv ]]; then
     ln -sf "$UV_BIN" /usr/local/bin/uv
 fi
 
-# Never interrupt an active weighment during migration.
+# Never interrupt an active weighment during migration (inline: watchtower.py may not exist pre-checkout).
 if systemctl is-active --quiet hermes.service; then
-    if STATE=$(python3 -c "
-import json, urllib.request
+    if STATE=$(/usr/bin/python3 - "$STATUS_URL" <<'PY'
+import json, sys, urllib.error, urllib.request
 try:
-    with urllib.request.urlopen('$STATUS_URL', timeout=3) as r:
-        print(json.loads(r.read().decode()).get('scale', {}).get('state', ''))
-except Exception:
-    print('')
-"); then
+    with urllib.request.urlopen(sys.argv[1], timeout=3) as r:
+        payload = json.loads(r.read().decode("utf-8"))
+    scale = payload.get("scale") if isinstance(payload, dict) else None
+    state = scale.get("state", "") if isinstance(scale, dict) else ""
+    print(state if isinstance(state, str) else "")
+except (urllib.error.URLError, OSError, ValueError):
+    print("")
+PY
+    ); then
         if [[ -n "$STATE" && "$STATE" != "SCALE_IDLE" ]]; then
             echo "[Watchtower Install] Active weighment ($STATE); aborting migration. Retry when scale is idle." >&2
             exit 1
@@ -106,18 +110,13 @@ systemctl enable --now hermes-watchtower.timer
 systemctl restart hermes.service
 
 echo "[Watchtower Install] Verifying Hermes health within 15s..."
-python3 - <<PY
-import json, sys, time, urllib.request
-deadline = time.monotonic() + 15.0
-while time.monotonic() < deadline:
-    try:
-        with urllib.request.urlopen("$STATUS_URL", timeout=5) as r:
-            if r.status == 200 and json.loads(r.read().decode()).get("status") == "healthy":
-                print("[Watchtower Install] Migration complete and Hermes is healthy.")
-                sys.exit(0)
-    except Exception:
-        pass
-    time.sleep(1.0)
+/usr/bin/python3 - "$STATUS_URL" <<'PY'
+import sys
+from scripts.watchtower import wait_for_healthy
+
+if wait_for_healthy(sys.argv[1]):
+    print("[Watchtower Install] Migration complete and Hermes is healthy.")
+    sys.exit(0)
 print("[Watchtower Install] Warning: Hermes did not report healthy within 15s.", file=sys.stderr)
 sys.exit(1)
 PY
