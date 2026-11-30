@@ -134,6 +134,19 @@ class TestRGBLedController(unittest.TestCase):
         self.assertEqual(self.controller.current_color, LEDColor.YELLOW)
         self.mock_driver.set_rgb.assert_called_with(1, 1, 0)
 
+    @patch("src.devices.led.controller.OFFLINE_QUEUE_ENABLED", True)
+    def test_flag_on_led_stays_red_while_weighing_offline(self):
+        self.controller.set_network_status(False)
+        self.controller.set_active()
+        self.assertEqual(self.controller.current_color, LEDColor.RED)  # truck arrives while offline
+
+        self.controller.set_network_status(True)
+        self.controller.set_network_status(False)
+        self.assertEqual(self.controller.current_color, LEDColor.RED)  # Wi-Fi drops mid-weighment
+
+        self.controller.set_idle()
+        self.assertEqual(self.controller.current_color, LEDColor.YELLOW)
+
 
 class TestStabilityLedIntegration(unittest.TestCase):
     def setUp(self):
