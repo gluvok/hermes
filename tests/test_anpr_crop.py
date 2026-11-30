@@ -28,6 +28,12 @@ class TestAnprVehicleCrop(unittest.TestCase):
         self.anpr_snaps_patcher.start()
         self.fleet_snaps_patcher.start()
 
+    def _join_fleet_thread(self) -> None:
+        # Let the background fleet capture finish before compress_image_bytes is patched, or it may hit the mock.
+        thread = self.sm._fleet_snapshot_thread
+        if thread is not None:
+            thread.join(timeout=5)
+
     def tearDown(self):
         self.anpr_snaps_patcher.stop()
         self.fleet_snaps_patcher.stop()
@@ -54,6 +60,7 @@ class TestAnprVehicleCrop(unittest.TestCase):
         )
 
         self.sm.on_weight_stabilized(35000.0)
+        self._join_fleet_thread()
         self.sm._post_stability_start_time = 0.0
 
         with (
@@ -94,6 +101,7 @@ class TestAnprVehicleCrop(unittest.TestCase):
         )
 
         self.sm.on_weight_stabilized(28000.0)
+        self._join_fleet_thread()
         self.sm._post_stability_start_time = 0.0
 
         with (
@@ -128,6 +136,7 @@ class TestAnprVehicleCrop(unittest.TestCase):
         self.assertEqual(self.sm._anpr_box_candidates, {})
 
         self.sm.on_weight_stabilized(31000.0)
+        self._join_fleet_thread()
         self.sm._post_stability_start_time = 0.0
 
         with patch("src.core.session.crop_image_bytes") as mock_crop:

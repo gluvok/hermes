@@ -8,7 +8,7 @@ Module-by-module map of the code. For behavior and data flow, read [ARCHITECTURE
 main.py                 Entry point: setup(), loop(), thread supervision, shutdown
 wifi_setup.py           Standalone CLI: --scan, --connect, --hotspot
 run.sh                  Launcher: bin/hermes if built, else uv run, else python3
-scripts/                build.py (Nuitka), deploy.py, keygen.py, package.py
+scripts/                build.py (Nuitka), deploy.py, watchtower.py, install_watchtower.sh, keygen.py, package.py
 src/config/             Settings, license, SQLite overrides
 src/core/               Session, stability machine, telemetry, DB init, Wi-Fi vault, logging
 src/devices/            scale.py, camera.py, led/, wifi/
@@ -35,7 +35,7 @@ tests/                  pytest suite
 | `runtime.py` | `RuntimeConfig`: locked in-memory view of overrides, `update_system`, `update_wifi`, `clear_wifi` |
 | `manager.py` | `ConfigManager` (the `config` singleton): licensed values first, then `client_config`; runtime values from `RuntimeConfig` |
 
-Constants: `INTER_CHAR_TIMEOUT_S=0.3`, `MAX_BUFFER_LEN=256`, `SCALE_TIMEOUT=0.05`, `STABILITY_DURATION=10.0`, `STABILITY_TOLERANCE=2.0`, `ANPR_CAPTURE_INTERVAL=1.0`, `POST_STABILITY_DURATION=5.0`, `CAMERA_TIMEOUT=3.0`, `ANPR_SERVER_TIMEOUT=30.0`, `MAX_PARALLEL_CAMERA_WORKERS=4`, `CLOUD_POST_TIMEOUT=20.0`, `LED_CLOUD_SUCCESS_DURATION=10.0`.
+Constants: `INTER_CHAR_TIMEOUT_S=0.3`, `MAX_BUFFER_LEN=256`, `SCALE_TIMEOUT=0.05`, `STABILITY_DURATION=10.0`, `STABILITY_TOLERANCE=2.0`, `ANPR_CAPTURE_INTERVAL=1.0`, `POST_STABILITY_DURATION=5.0`, `CAMERA_TIMEOUT=3.0`, `ANPR_SERVER_TIMEOUT=30.0` (env-overridable), `ANPR_MAX_IN_FLIGHT=2`, `ANPR_WORKERS=2`, `MAX_PARALLEL_CAMERA_WORKERS=4`, `CLOUD_POST_TIMEOUT=20.0`, `LED_CLOUD_SUCCESS_DURATION=10.0`.
 
 ## `src/core/`
 
@@ -55,7 +55,7 @@ Constants: `INTER_CHAR_TIMEOUT_S=0.3`, `MAX_BUFFER_LEN=256`, `SCALE_TIMEOUT=0.05
 ## `src/devices/`
 
 - **`scale.py`**: `ScaleUARTReader` (singleton via `get_uart_reader()`): `start`, `stop`, `restart`, `is_alive`. Packets end at CR, LF, STX, ETX, 256 bytes, or 300 ms of silence. Weight is read as `\d{3,6}MN` first, then as any signed number.
-- **`camera.py`**: `fetch_image_bytes(url)` (HTTP GET, or one OpenCV RTSP frame encoded at JPEG 85), `capture_anpr_snapshots()` (1-based indexes), `capture_all_camera_snapshots()` (labels `anpr_N`, `aux_N`), `log_camera_fleet()`. All logging masks `user:pass@`. TLS verification is off for HTTP snapshots because LAN cameras use self-signed certificates.
+- **`camera.py`**: `fetch_image_bytes(url)` (HTTP GET, or one PyAV RTSP frame encoded at JPEG 85), `capture_anpr_snapshots()` (1-based indexes), `capture_all_camera_snapshots()` (labels `anpr_N`, `aux_N`), `log_camera_fleet()`. All logging masks `user:pass@`. TLS verification is off for HTTP snapshots because LAN cameras use self-signed certificates.
 - **`led/`**: `colors.py`, `driver.py` (GPIO or mock), `controller.py` (`led_controller`: `set_idle`, `set_active`, `set_network_status`, `trigger_cloud_success`, `startup_test`, `cleanup`).
 - **`wifi/`** (package):
 
@@ -63,7 +63,7 @@ Constants: `INTER_CHAR_TIMEOUT_S=0.3`, `MAX_BUFFER_LEN=256`, `SCALE_TIMEOUT=0.05
 | :--- | :--- |
 | `runner.py` | `run_nmcli` (locked, `sudo -n` when not root), `get_wifi_interface`, simulation mode |
 | `activity.py` | `nmcli_lock`, `suspend_watchdog`, `is_watchdog_suspended` |
-| `connectivity.py` | `is_network_connected` (TCP to 1.1.1.1:53, 8.8.8.8:53) |
+| `connectivity.py` | `is_network_connected` (TCP to the Gluvok cloud host first, then 1.1.1.1:53 and 8.8.8.8:53, 1.5 s each) |
 | `watchdog.py` | `WiFiWatchdog` thread, `notify_network_status`, start, stop, `is_watchdog_running` |
 | `hotspot.py` | `start_hotspot`, `stop_hotspot`, `start_emergency_hotspot`, `stop_emergency_hotspot`, `is_hotspot_active` |
 | `connection.py` | `connect_wifi`, `connect_to_wifi`, `get_active_wifi_ssid`, `get_existing_profile` |
@@ -84,7 +84,7 @@ Constants: `INTER_CHAR_TIMEOUT_S=0.3`, `MAX_BUFFER_LEN=256`, `SCALE_TIMEOUT=0.05
 
 ## `src/services/image_compressor.py`
 
-`compress_image_bytes(bytes, max_dim=1920, quality=75)`: downscale, then JPEG at quality 75 with optimization. Returns the input on decode or encode failure.
+`compress_image_bytes(bytes, max_dim=1920, quality=75)`: downscale (Pillow, EXIF orientation applied), then JPEG at quality 75 with optimization. Returns the input on decode or encode failure.
 
 ## `src/web/`
 
@@ -121,7 +121,9 @@ Files: `app.py` (`create_app`, security headers, error handlers), `server.py` (`
 ## Scripts
 
 - `build.py`: Nuitka build of `main.py` and `src/` into `dist/hermes` (or `--output-dir`); `--run` launches it.
-- `deploy.py`: see ARCHITECTURE section 6. Builds the systemd unit, sudoers file and provisioning script.
+- `deploy.py`: see ARCHITECTURE section 6. Builds the systemd unit, sudoers file, Watchtower units and provisioning script.
+- `watchtower.py`: on-Pi updater run by `hermes-watchtower.timer`; tracks `origin/release` with weighment deferral and rollback.
+- `install_watchtower.sh`: one-time migration of an already-provisioned Pi to Watchtower.
 - `keygen.py`: `generate_client_license(...)` writes a signed `data/client.lic`.
 - `package.py`: builds a release tarball.
 
@@ -133,6 +135,6 @@ Files: `app.py` (`create_app`, security headers, error handlers), `server.py` (`
 - ANPR and cloud: `test_anpr_async`, `test_anpr_client`, `test_anpr_status_counts`, `test_cloud_post`, `test_camera`, `test_image_compressor`
 - Web: `test_web_server`, `test_auth_rate_limit`, `test_logout`, `test_security_headers`, `test_validation`
 - Wi-Fi: `test_wifi_manager`, `test_wifi_hotspot`, `test_wifi_portal`, `test_wifi_capport`, `test_wifi_vault`
-- Other: `test_credentials` (no credential literals outside `tests/`, secrets required), `test_deploy_unit`, `test_license`, `test_logger`, `test_rgb_led`
+- Other: `test_credentials` (no credential literals outside `tests/`, secrets required), `test_deploy_unit`, `test_watchtower`, `test_license`, `test_logger`, `test_rgb_led`
 
 Before committing, run `uv run ruff check --fix`, `uv run ty check` and `uv run pytest`.
