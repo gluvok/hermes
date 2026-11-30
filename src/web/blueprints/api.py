@@ -90,6 +90,11 @@ def _apply_uart_config_changes(
         logger.error(f"[Config] Error restarting UART reader: {uart_err}")
 
 
+def _json_body() -> dict[str, Any]:
+    data = request.get_json(silent=True)
+    return data if isinstance(data, dict) else {}
+
+
 @api_bp.route("/login", methods=["POST"])
 def login():
     """Authenticates superadmin credentials and issues a session token."""
@@ -100,7 +105,7 @@ def login():
             "error": "Too many failed login attempts. Please wait 60 seconds.",
         }), 429
 
-    data: dict[str, Any] = request.get_json(silent=True) or {}
+    data = _json_body()
     userid = str(data.get("userid", "")).strip()
     password = str(data.get("password", ""))
 
@@ -200,7 +205,7 @@ def get_config():
 @auth_required
 def post_config():
     """Updates system configuration parameters with strict input sanitization."""
-    data: dict[str, Any] = request.get_json(silent=True) or {}
+    data = _json_body()
     is_valid, error_msg = validate_config_payload(data)
     if not is_valid:
         return jsonify({"success": False, "error": error_msg or "Invalid config."}), 400
@@ -265,7 +270,7 @@ def delete_saved_wifi(ssid: str):
 @auth_required
 def post_wifi():
     """Provisions facility Wi-Fi credentials and attempts immediate network connection."""
-    data: dict[str, Any] = request.get_json(silent=True) or {}
+    data = _json_body()
     ssid = str(data.get("ssid", "")).strip()
     password = str(data.get("password", ""))
 

@@ -190,11 +190,7 @@ class ScaleUARTReader:
                     buf_to_parse = bytes(self._line_buffer)
                     self._line_buffer.clear()
 
-            if buf_to_parse:
-                try:
-                    self._parse_raw_buffer(buf_to_parse)
-                except Exception:
-                    logger.exception("[Scale] pipeline error; packet dropped")
+            self._flush_buffer(buf_to_parse)
 
     def _check_timeout_flush(self):
         """Flushes the line buffer if inter-character timeout (300ms) has elapsed."""
@@ -204,11 +200,15 @@ class ScaleUARTReader:
                 buf_to_parse = bytes(self._line_buffer)
                 self._line_buffer.clear()
 
-        if buf_to_parse:
-            try:
-                self._parse_raw_buffer(buf_to_parse)
-            except Exception:
-                logger.exception("[Scale] pipeline error; packet dropped")
+        self._flush_buffer(buf_to_parse)
+
+    def _flush_buffer(self, buf_to_parse: bytes | None) -> None:
+        if not buf_to_parse:
+            return
+        try:
+            self._parse_raw_buffer(buf_to_parse)
+        except Exception:
+            logger.exception("[Scale] pipeline error; packet dropped")
 
     def _parse_raw_buffer(self, buf: bytes):
         """Extracts weight numeric value from raw packet buffer and notifies stability logic."""
@@ -218,13 +218,8 @@ class ScaleUARTReader:
         # 1. Primary indicator protocol check: 3-6 digits followed by MN (e.g. 26500MN)
         m = re.search(rb"([0-9]{3,6})MN", buf)
         if m:
-            try:
-                val = float(int(m.group(1)))
-            except ValueError:
-                pass
-            else:
-                handle_scale_char_processed(val)
-                return
+            handle_scale_char_processed(float(int(m.group(1))))
+            return
 
         # 2. Fallback flexible numeric extraction (supports signed float/int e.g. +05000.5 or -12.5)
         text = buf.decode("utf-8", errors="ignore")
@@ -233,10 +228,8 @@ class ScaleUARTReader:
             try:
                 val = float(m_flex.group(1))
             except ValueError:
-                pass
-            else:
-                handle_scale_char_processed(val)
                 return
+            handle_scale_char_processed(val)
 
 
 # Module-level singleton and callback bridge

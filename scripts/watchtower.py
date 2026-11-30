@@ -134,10 +134,14 @@ def _checkout_sha(target: str, branch: str, sha: str) -> bool:
     return res.returncode == 0
 
 
-def _rollback(target: str, branch: str, prev_sha: str, service: str) -> None:
-    logger.error("Rolling back %s to %s...", target, prev_sha[:8])
+def _restore_prev(target: str, branch: str, prev_sha: str) -> None:
     _checkout_sha(target, branch, prev_sha)
     _sync_deps(target)
+
+
+def _rollback(target: str, branch: str, prev_sha: str, service: str) -> None:
+    logger.error("Rolling back %s to %s...", target, prev_sha[:8])
+    _restore_prev(target, branch, prev_sha)
     _run(["systemctl", "restart", service])
 
 
@@ -206,14 +210,12 @@ def run_watchtower(
         if not _sync_deps(target):
             logger.error("uv sync failed for %s; restoring %s.", target_sha[:8], prev_sha[:8])
             failed_sha_file.write_text(target_sha + "\n", encoding="utf-8")
-            _checkout_sha(target, branch, prev_sha)
-            _sync_deps(target)
+            _restore_prev(target, branch, prev_sha)
             return 1
 
         if is_weighment_active(status_url, service):
             logger.info("Weighment started during sync; deferring restart and restoring %s.", prev_sha[:8])
-            _checkout_sha(target, branch, prev_sha)
-            _sync_deps(target)
+            _restore_prev(target, branch, prev_sha)
             return 0
 
         restart = _run(["systemctl", "restart", service])

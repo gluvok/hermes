@@ -5,7 +5,11 @@ import http.server
 import logging
 import threading
 
-from src.devices.wifi.constants import DEFAULT_DNS_PORT, DEFAULT_PORTAL_PORT
+from src.devices.wifi.constants import (
+    DEFAULT_DNS_PORT,
+    DEFAULT_PORTAL_FALLBACK_PORT,
+    DEFAULT_PORTAL_PORT,
+)
 from src.devices.wifi.portal_handlers import CaptivePortalHandler
 from src.devices.wifi.portal_redirect import (
     kill_stale_portal_listeners,
@@ -39,10 +43,10 @@ class CaptiveHTTPServer:
             except (OSError, PermissionError): kill_stale_portal_listeners(self.port)
         if not self._server:
             try:
-                self._server = PortalThreadingHTTPServer(("0.0.0.0", 8088), CaptivePortalHandler)
-                self.port = 8088
+                self._server = PortalThreadingHTTPServer(("0.0.0.0", DEFAULT_PORTAL_FALLBACK_PORT), CaptivePortalHandler)
+                self.port = DEFAULT_PORTAL_FALLBACK_PORT
             except (OSError, PermissionError) as e:
-                logger.error("Failed binding fallback port 8088: %s", e)
+                logger.error("Failed binding fallback port %d: %s", DEFAULT_PORTAL_FALLBACK_PORT, e)
                 return False
 
         self._redirected = setup_port_forwarding(self.iface, self.port, self.dns_port)

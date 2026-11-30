@@ -402,6 +402,15 @@ class TestFlaskDiagnosticsApp(unittest.TestCase):
         self.assertEqual(res.status_code, 200)
         self.assertIn("text/html", res.content_type)
 
+    def test_non_object_json_bodies_do_not_500(self):
+        headers = {"Authorization": f"Bearer {self.auth_token}", "Content-Type": "application/json"}
+        res_login = self.client.post("/api/login", data="[1, 2]", content_type="application/json")
+        self.assertEqual(res_login.status_code, 401)
+        res_cfg = self.client.post("/api/config", data="[1, 2]", headers=headers)
+        self.assertEqual(res_cfg.status_code, 200)
+        res_wifi = self.client.post("/api/wifi", data="[1, 2]", headers=headers)
+        self.assertEqual(res_wifi.status_code, 400)
+
 
 if __name__ == "__main__":
     unittest.main()

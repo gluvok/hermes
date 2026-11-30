@@ -42,20 +42,25 @@ def _validate_cameras(urls: Any) -> tuple[bool, str | None]:
     return True, None
 
 
-def _validate_stability(duration: Any, tolerance: Any) -> tuple[bool, str | None]:
-    if duration is not None:
-        try:
-            if not (1.0 <= float(duration) <= 60.0):
-                return False, "Stability duration must be between 1.0 and 60.0 seconds."
-        except (ValueError, TypeError):
-            return False, "Invalid stability duration value."
-    if tolerance is not None:
-        try:
-            if not (0.1 <= float(tolerance) <= 50.0):
-                return False, "Stability tolerance must be between 0.1 and 50.0 kg."
-        except (ValueError, TypeError):
-            return False, "Invalid stability tolerance value."
+def _validate_float_range(value: Any, low: float, high: float, label: str, unit: str) -> tuple[bool, str | None]:
+    if value is None:
+        return True, None
+    if isinstance(value, bool):
+        return False, f"Invalid {label.lower()} value."
+    try:
+        parsed = float(value)
+    except (ValueError, TypeError):
+        return False, f"Invalid {label.lower()} value."
+    if not (low <= parsed <= high):
+        return False, f"{label} must be between {low} and {high} {unit}."
     return True, None
+
+
+def _validate_stability(duration: Any, tolerance: Any) -> tuple[bool, str | None]:
+    ok_dur, err_dur = _validate_float_range(duration, 1.0, 60.0, "Stability duration", "seconds")
+    if not ok_dur:
+        return False, err_dur
+    return _validate_float_range(tolerance, 0.1, 50.0, "Stability tolerance", "kg")
 
 
 def validate_config_payload(data: dict[str, Any]) -> tuple[bool, str | None]:

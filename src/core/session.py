@@ -31,7 +31,6 @@ from src.core.telemetry import record_system_event, record_weighment_result
 from src.devices.camera import (
     capture_all_camera_snapshots,
     capture_anpr_snapshots,
-    fetch_image_bytes,
 )
 from src.integrations.anpr import (
     dispatch_anpr_batch,
@@ -42,12 +41,21 @@ from src.services.image_compressor import compress_image_bytes, crop_image_bytes
 
 logger = logging.getLogger(__name__)
 
-__all__ = [
-    "SessionPhase",
-    "WeighbridgeSessionManager",
-    "fetch_image_bytes",
-]
 
+def _append_bounded[T](bucket: dict[int, list[T]], key: int, item: T, maxlen: int = 5) -> None:
+    items = bucket.setdefault(key, [])
+    if len(items) >= maxlen:
+        items.pop(0)
+    items.append(item)
+
+
+def _close_http_session(http_session: requests.Session | None) -> None:
+    if http_session is None:
+        return
+    try:
+        http_session.close()
+    except (OSError, RuntimeError):
+        pass
 
 
 class SessionPhase(Enum):
@@ -96,11 +104,7 @@ class WeighbridgeSessionManager:
 
             if self._anpr_pool is not None:
                 self._anpr_pool.shutdown(wait=False, cancel_futures=True)
-            if self._http_session is not None:
-                try:
-                    self._http_session.close()
-                except (OSError, RuntimeError):
-                    pass
+            _close_http_session(self._http_session)
 
             self.session_id = f"SESS_{int(time.time())}_{uuid.uuid4().hex[:6]}"
             self.phase = SessionPhase.PHASE_STABILIZING
@@ -134,6 +138,9 @@ class WeighbridgeSessionManager:
         if old_thread and old_thread.is_alive():
             old_thread.join(timeout=0.3)
 
+    def _is_active_session_locked(self, session_id: str | None) -> bool:
+        return self.session_id == session_id and self.phase != SessionPhase.PHASE_IDLE
+
     def record_anpr_result(
         self,
         session_id: str,
@@ -143,7 +150,7 @@ class WeighbridgeSessionManager:
     ) -> bool:
         """Record candidate plate from async worker if session still matches active truck."""
         with self._lock:
-            if self.session_id != session_id or self.phase == SessionPhase.PHASE_IDLE:
+            if not self._is_active_session_locked(session_id):
                 logger.debug(
                     f"[ANPR] Stale response discarded for session {session_id} "
                     f"(active: {self.session_id})"
@@ -177,7 +184,7 @@ class WeighbridgeSessionManager:
     ) -> bool:
         """Record a camera frame and its Argus vehicle bounding box for active session."""
         with self._lock:
-            if self.session_id != session_id or self.phase == SessionPhase.PHASE_IDLE:
+            if not self._is_active_session_locked(session_id):
                 logger.debug(
                     f"[ANPR] Stale detection discarded for session {session_id} "
                     f"(active: {self.session_id})"
@@ -188,10 +195,11 @@ class WeighbridgeSessionManager:
                 normalized_plate = (
                     plate.strip().upper() if plate and plate.strip() else None
                 )
-                candidates = self._anpr_box_candidates.setdefault(cam_idx, [])
-                if len(candidates) >= 5:
-                    candidates.pop(0)
-                candidates.append((normalized_plate, vehicle_box, image_bytes))
+                _append_bounded(
+                    self._anpr_box_candidates,
+                    cam_idx,
+                    (normalized_plate, vehicle_box, image_bytes),
+                )
                 logger.debug(
                     f"[ANPR] Camera {cam_idx} recorded vehicle_box={vehicle_box} "
                     f"(plate={normalized_plate!r}, status={status_code})"
@@ -227,10 +235,7 @@ class WeighbridgeSessionManager:
                 continue
 
             with self._lock:
-                buf = self._anpr_frame_buffers.setdefault(cam_idx, [])
-                if len(buf) >= 5:
-                    buf.pop(0)
-                buf.append(img_bytes)
+                _append_bounded(self._anpr_frame_buffers, cam_idx, img_bytes)
 
             batch_to_dispatch.append((cam_idx, img_bytes))
 
@@ -242,17 +247,29 @@ class WeighbridgeSessionManager:
             f"camera frame(s) to Argus..."
         )
 
+        server_url = getattr(config, "anpr_server_url", None)
         if pool is None:
             for cam_idx, img_bytes in batch_to_dispatch:
-                plate, status_code = send_frame_to_anpr_server(img_bytes)
+                meta_out: dict[str, Any] = {}
+                plate, status_code = send_frame_to_anpr_server(
+                    img_bytes, server_url=server_url, session=http_sess, meta_out=meta_out
+                )
                 self.record_anpr_result(active_sid, cam_idx, plate, status_code)
+                self.record_anpr_detection(
+                    active_sid,
+                    cam_idx,
+                    plate,
+                    status_code,
+                    meta_out.get("vehicle_box"),
+                    img_bytes,
+                )
             return []
 
         futures = dispatch_anpr_batch(
             pool,
             active_sid,
             batch_to_dispatch,
-            server_url=getattr(config, "anpr_server_url", None),
+            server_url=server_url,
             callback=self.record_anpr_result,
             box_callback=self.record_anpr_detection,
             session=http_sess,
@@ -271,7 +288,7 @@ class WeighbridgeSessionManager:
         logger.info(f"[Session {session_id}] Multi-camera ANPR capture loop started.")
         while not stop_event.is_set():
             with self._lock:
-                if self.session_id != session_id or self.phase == SessionPhase.PHASE_IDLE:
+                if not self._is_active_session_locked(session_id):
                     break
 
             loop_start = time.time()
@@ -283,7 +300,7 @@ class WeighbridgeSessionManager:
             if stop_event.is_set():
                 break
             with self._lock:
-                if self.session_id != session_id or self.phase == SessionPhase.PHASE_IDLE:
+                if not self._is_active_session_locked(session_id):
                     break
 
             elapsed = time.time() - loop_start
@@ -292,6 +309,16 @@ class WeighbridgeSessionManager:
                 break
 
         logger.info(f"[Session {session_id}] Multi-camera ANPR capture loop stopped.")
+
+    def _start_fleet_capture_if_needed_locked(self) -> None:
+        if self._fleet_snapshot_thread and self._fleet_snapshot_thread.is_alive():
+            return
+        self._fleet_snapshot_thread = threading.Thread(
+            target=self._capture_all_cameras_in_background,
+            name=f"FleetCapture_{self.session_id}",
+            daemon=True,
+        )
+        self._fleet_snapshot_thread.start()
 
     def trigger_mid_stability_fleet_capture(self) -> None:
         """Trigger parallel fleet capture and background pre-compression halfway through stability."""
@@ -304,12 +331,7 @@ class WeighbridgeSessionManager:
                 f"[Session {self.session_id}] Mid-stability mark reached. "
                 "Triggering all-camera snapshots and pre-compressing in background..."
             )
-            self._fleet_snapshot_thread = threading.Thread(
-                target=self._capture_all_cameras_in_background,
-                name=f"FleetCapture_{self.session_id}",
-                daemon=True,
-            )
-            self._fleet_snapshot_thread.start()
+            self._start_fleet_capture_if_needed_locked()
 
     def on_weight_stabilized(self, weight: float):
         """Called when scale stability machine confirms 10s weight stability."""
@@ -324,20 +346,8 @@ class WeighbridgeSessionManager:
                 f"[Session {self.session_id}] Weight stabilized at {weight:.3f} kg. "
                 f"Starting {POST_STABILITY_DURATION:.1f}s post-stabilization countdown..."
             )
-
-        need_fleet_thread = False
-        with self._lock:
-            if not self._fleet_snapshots and (
-                not self._fleet_snapshot_thread or not self._fleet_snapshot_thread.is_alive()
-            ):
-                need_fleet_thread = True
-        if need_fleet_thread:
-            self._fleet_snapshot_thread = threading.Thread(
-                target=self._capture_all_cameras_in_background,
-                name=f"FleetCapture_{self.session_id}",
-                daemon=True,
-            )
-            self._fleet_snapshot_thread.start()
+            if not self._fleet_snapshots:
+                self._start_fleet_capture_if_needed_locked()
 
     def _capture_all_cameras_in_background(self) -> None:
         """Background worker to fetch full-fleet snapshots and pre-compress them in RAM."""
@@ -381,8 +391,11 @@ class WeighbridgeSessionManager:
 
     def _finalize_session_package(self) -> dict[str, Any]:
         """Assembles final session dictionary data."""
-        if self._fleet_snapshot_thread and self._fleet_snapshot_thread.is_alive():
-            self._fleet_snapshot_thread.join(timeout=0.3)
+        with self._lock:
+            fleet_thread = self._fleet_snapshot_thread
+
+        if fleet_thread and fleet_thread.is_alive():
+            fleet_thread.join(timeout=0.3)
 
         with self._lock:
             pending = list(self._pending_anpr_futures)
@@ -391,55 +404,70 @@ class WeighbridgeSessionManager:
             concurrent.futures.wait(pending, timeout=0.3)
 
         with self._lock:
-            if self._anpr_plates:
-                final_anpr_plate = get_highest_frequency_plate(self._anpr_plates)
-            else:
-                final_anpr_plate = "NO_PLATE_DETECTED"
-
+            session_id = self.session_id
+            stable_weight = self.stable_weight
+            plates = list(self._anpr_plates)
+            statuses = list(self._anpr_statuses)
             fleet_copy: dict[str, bytes | None] = dict(self._fleet_snapshots)
-            for cam_idx, candidates in self._anpr_box_candidates.items():
-                chosen = _select_anpr_box_candidate(candidates, final_anpr_plate)
-                if chosen is None:
-                    continue
-                vehicle_box, frame_bytes = chosen
-                cropped = crop_image_bytes(frame_bytes, vehicle_box)
-                if cropped:
-                    fleet_copy[f"anpr_{cam_idx}"] = compress_image_bytes(cropped)
-
-            for cam_idx, frames in self._anpr_frame_buffers.items():
-                label = f"anpr_{cam_idx}"
-                if not fleet_copy.get(label) and frames:
-                    fleet_copy[label] = compress_image_bytes(frames[-1])
-
-            total_samples = len(self._anpr_plates)
-            total_frames = sum(len(f) for f in self._anpr_frame_buffers.values())
-            status_counts = dict(Counter(self._anpr_statuses))
-
-            package = {
-                "session_id": self.session_id,
-                "weight": round(self.stable_weight, 3),
-                "anpr_plate": final_anpr_plate,
-                "camera_snapshots": fleet_copy,
-                "total_anpr_samples": total_samples,
-                "total_anpr_frames": total_frames,
-                "anpr_status_counts": status_counts,
-                "timestamp": time.time(),
-            }
+            box_candidates = {k: list(v) for k, v in self._anpr_box_candidates.items()}
+            frame_buffers = {k: list(v) for k, v in self._anpr_frame_buffers.items()}
 
             self._anpr_frame_buffers.clear()
             self._anpr_box_candidates.clear()
             self._fleet_snapshots.clear()
 
-            logger.info(
-                f"[Session {self.session_id}] Package finalized: "
-                f"Plate='{final_anpr_plate}', Weight={self.stable_weight:.3f} kg, "
-                f"Total Snapshots={len(fleet_copy)}"
-            )
-            is_err = bool(not self._anpr_plates)
-            _record_session_telemetry(
-                self.session_id, final_anpr_plate, self.stable_weight, is_err, status_counts
-            )
-            return package
+        final_anpr_plate = (
+            get_highest_frequency_plate(plates) if plates else "NO_PLATE_DETECTED"
+        )
+
+        fallback_frames: dict[int, bytes] = {}
+        for cam_idx, candidates in box_candidates.items():
+            chosen = _select_anpr_box_candidate(candidates, final_anpr_plate)
+            if chosen is None:
+                continue
+            vehicle_box, frame_bytes = chosen
+            cropped = crop_image_bytes(frame_bytes, vehicle_box)
+            label = f"anpr_{cam_idx}"
+            if cropped and cropped != frame_bytes:
+                fleet_copy[label] = compress_image_bytes(cropped)
+            elif cropped and not fleet_copy.get(label):
+                fallback_frames[cam_idx] = cropped
+
+        for cam_idx, frames in frame_buffers.items():
+            label = f"anpr_{cam_idx}"
+            if not fleet_copy.get(label) and frames:
+                fleet_copy[label] = compress_image_bytes(frames[-1])
+
+        for cam_idx, frame_bytes in fallback_frames.items():
+            label = f"anpr_{cam_idx}"
+            if not fleet_copy.get(label):
+                fleet_copy[label] = compress_image_bytes(frame_bytes)
+
+        total_samples = len(plates)
+        total_frames = sum(len(f) for f in frame_buffers.values())
+        status_counts = dict(Counter(statuses))
+
+        package = {
+            "session_id": session_id,
+            "weight": round(stable_weight, 3),
+            "anpr_plate": final_anpr_plate,
+            "camera_snapshots": fleet_copy,
+            "total_anpr_samples": total_samples,
+            "total_anpr_frames": total_frames,
+            "anpr_status_counts": status_counts,
+            "timestamp": time.time(),
+        }
+
+        logger.info(
+            f"[Session {session_id}] Package finalized: "
+            f"Plate='{final_anpr_plate}', Weight={stable_weight:.3f} kg, "
+            f"Total Snapshots={len(fleet_copy)}"
+        )
+        is_err = not plates
+        _record_session_telemetry(
+            session_id, final_anpr_plate, stable_weight, is_err, status_counts
+        )
+        return package
 
     def reset_session(self):
         """Resets session manager state when weight returns to zero (scale idle)."""
@@ -473,11 +501,7 @@ class WeighbridgeSessionManager:
             old_fleet_thread.join(timeout=0.3)
         if old_pool is not None:
             old_pool.shutdown(wait=False, cancel_futures=True)
-        if old_http is not None:
-            try:
-                old_http.close()
-            except (OSError, RuntimeError):
-                pass
+        _close_http_session(old_http)
 
 
 def _select_anpr_box_candidate(

@@ -46,10 +46,10 @@ def _build_multipart_files(
     valid_images: list[tuple[str, bytes]] = []
     if images:
         for fname, b in images:
-            if b and isinstance(b, bytes) and len(b) > 0:
+            if b and isinstance(b, bytes):
                 valid_images.append((fname, b))
 
-    if not valid_images and image_bytes and isinstance(image_bytes, bytes) and len(image_bytes) > 0:
+    if not valid_images and image_bytes and isinstance(image_bytes, bytes):
         valid_images.append((filename, image_bytes))
 
     if valid_images:

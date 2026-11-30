@@ -19,11 +19,15 @@ PAGE_ROUTES = (
     "/wifi", "/telemetry", "/errors", "/config", "/admin",
 )
 
+def _render_index() -> str:
+    return render_template("index.html")
+
+
 for route in PAGE_ROUTES:
     views_bp.add_url_rule(
         route,
         endpoint=f"page_{route.strip('/') or 'home'}",
-        view_func=lambda: render_template("index.html"),
+        view_func=_render_index,
     )
 
 

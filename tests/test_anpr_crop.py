@@ -211,3 +211,133 @@ class TestAnprVehicleCrop(unittest.TestCase):
         mock_dispatch.assert_called_once()
         _, kwargs = mock_dispatch.call_args
         self.assertEqual(kwargs.get("box_callback"), self.sm.record_anpr_detection)
+
+    def test_failed_crop_does_not_overwrite_fresher_fleet_snapshot(self):
+        self.sm.start_session()
+        sid = self.sm.session_id
+        assert sid is not None
+
+        self.sm.record_anpr_result(sid, 1, "MH12AB1234", "SUCCESS")
+        # Box outside image bounds / clamping yields empty -> crop_image_bytes returns input unchanged
+        self.sm.record_anpr_detection(
+            sid, 1, "MH12AB1234", "SUCCESS", (5000, 5000, 6000, 6000), b"older_anpr_frame"
+        )
+
+        self.sm.on_weight_stabilized(32000.0)
+        self._join_fleet_thread()
+        self.sm._post_stability_start_time = 0.0
+
+        with (
+            patch(
+                "src.core.session.crop_image_bytes",
+                side_effect=lambda data, _box: data,
+            ),
+            patch(
+                "src.core.session.compress_image_bytes",
+                side_effect=lambda data: b"compressed:" + data if data else None,
+            ),
+        ):
+            pkg = self.sm.check_session_progress()
+
+        self.assertIsNotNone(pkg)
+        assert pkg is not None
+        self.assertEqual(pkg["camera_snapshots"]["anpr_1"], b"uncropped_fleet_anpr_1")
+
+    def test_pool_none_fallback_records_result_and_detection(self):
+        self.sm.start_session()
+        self.sm._stop_anpr_event.set()
+        if self.sm._anpr_thread and self.sm._anpr_thread.is_alive():
+            self.sm._anpr_thread.join(timeout=0.5)
+        if self.sm._anpr_pool is not None:
+            self.sm._anpr_pool.shutdown(wait=True, cancel_futures=True)
+            self.sm._anpr_pool = None
+
+        def fake_send(_img, *, server_url=None, session=None, meta_out=None):
+            if meta_out is not None:
+                meta_out["vehicle_box"] = (10, 20, 110, 120)
+            return ("KA05MN4321", "SUCCESS")
+
+        with (
+            patch(
+                "src.core.session.capture_anpr_snapshots",
+                return_value=[(1, "http://cam1", b"frame_pool_none")],
+            ),
+            patch("src.core.session.send_frame_to_anpr_server", side_effect=fake_send),
+        ):
+            futures = self.sm._capture_and_record_anpr_sample(wait=False)
+
+        self.assertEqual(futures, [])
+        self.assertEqual(self.sm._anpr_plates, ["KA05MN4321"])
+        self.assertEqual(
+            self.sm._anpr_box_candidates[1],
+            [("KA05MN4321", (10, 20, 110, 120), b"frame_pool_none")],
+        )
+
+    def test_failed_crop_when_fleet_snapshot_missing_prefers_fresher_buffer_then_candidate(self):
+        # Case A: fleet snapshot failed (None), crop returns input unchanged, newer frame exists in buffer
+        self.sm.start_session()
+        sid = self.sm.session_id
+        assert sid is not None
+
+        self.sm.record_anpr_result(sid, 1, "MH12AB1234", "SUCCESS")
+        self.sm.record_anpr_detection(
+            sid, 1, "MH12AB1234", "SUCCESS", (5000, 5000, 6000, 6000), b"older_box_frame"
+        )
+        self.sm._anpr_frame_buffers[1] = [b"older_box_frame", b"fresher_buffer_frame"]
+
+        with (
+            patch(
+                "src.core.session.capture_all_camera_snapshots",
+                return_value={"anpr_1": None, "aux_1": b"uncropped_fleet_aux_1"},
+            ),
+            patch(
+                "src.core.session.crop_image_bytes",
+                side_effect=lambda data, _box: data,
+            ),
+            patch(
+                "src.core.session.compress_image_bytes",
+                side_effect=lambda data: b"compressed:" + data if data else None,
+            ),
+        ):
+            self.sm.on_weight_stabilized(32000.0)
+            self._join_fleet_thread()
+            self.sm._post_stability_start_time = 0.0
+            pkg = self.sm.check_session_progress()
+
+        self.assertIsNotNone(pkg)
+        assert pkg is not None
+        self.assertEqual(pkg["camera_snapshots"]["anpr_1"], b"compressed:fresher_buffer_frame")
+
+        # Case B: fleet snapshot failed (None), crop returns input unchanged, no buffer frames -> uses candidate frame
+        self.sm.reset_session()
+        self.sm.start_session()
+        sid2 = self.sm.session_id
+        assert sid2 is not None
+
+        self.sm.record_anpr_result(sid2, 1, "MH12AB1234", "SUCCESS")
+        self.sm.record_anpr_detection(
+            sid2, 1, "MH12AB1234", "SUCCESS", (5000, 5000, 6000, 6000), b"candidate_only_frame"
+        )
+
+        with (
+            patch(
+                "src.core.session.capture_all_camera_snapshots",
+                return_value={"anpr_1": None, "aux_1": b"uncropped_fleet_aux_1"},
+            ),
+            patch(
+                "src.core.session.crop_image_bytes",
+                side_effect=lambda data, _box: data,
+            ),
+            patch(
+                "src.core.session.compress_image_bytes",
+                side_effect=lambda data: b"compressed:" + data if data else None,
+            ),
+        ):
+            self.sm.on_weight_stabilized(32000.0)
+            self._join_fleet_thread()
+            self.sm._post_stability_start_time = 0.0
+            pkg2 = self.sm.check_session_progress()
+
+        self.assertIsNotNone(pkg2)
+        assert pkg2 is not None
+        self.assertEqual(pkg2["camera_snapshots"]["anpr_1"], b"compressed:candidate_only_frame")

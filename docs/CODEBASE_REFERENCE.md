@@ -7,7 +7,7 @@ Module-by-module map of the code. For behavior and data flow, read [ARCHITECTURE
 ```
 main.py                 Entry point: setup(), loop(), thread supervision, shutdown
 wifi_setup.py           Standalone CLI: --scan, --connect, --hotspot
-run.sh                  Launcher: bin/hermes if built, else uv run, else python3
+run.sh                  Launcher: bin/hermes if built, else .venv/bin/python, uv run, or python3
 scripts/                build.py (Nuitka), deploy.py, watchtower.py, install_watchtower.sh, keygen.py, package.py
 src/config/             Settings, license, SQLite overrides
 src/core/               Session, stability machine, telemetry, DB init, Wi-Fi vault, logging
@@ -42,8 +42,9 @@ Constants: `INTER_CHAR_TIMEOUT_S=0.3`, `MAX_BUFFER_LEN=256`, `SCALE_TIMEOUT=0.05
 - **`session.py`**: `WeighbridgeSessionManager` (singleton `session_manager`). Phases: `PHASE_IDLE`, `PHASE_STABILIZING`, `PHASE_POST_STABILITY`, `PHASE_COMPLETED`.
   - `start_session()`: new `SESS_<time>_<hex>` ID, worker pool, HTTP session, `ANPRLoop_<id>` thread.
   - `record_anpr_result(session_id, cam_idx, plate, status)`: stores a plate and its status; ignores results from a previous session.
+  - `record_anpr_detection(session_id, cam_idx, plate, status, vehicle_box, image_bytes)`: stores up to 5 `(plate, vehicle_box, image_bytes)` candidates per camera for active session.
   - `trigger_mid_stability_fleet_capture()`, `on_weight_stabilized(weight)`: start `FleetCapture_<id>`.
-  - `check_session_progress()`: after 5 s post-stability, marks completed and returns the package.
+  - `check_session_progress()`: after 5 s post-stability, marks completed and returns the package. Outside the session lock, crops ANPR camera snapshots using the best matching `vehicle_box` (preserving fresher fleet snapshots if cropping produces no change) and compresses fallbacks.
   - Package keys: `session_id`, `weight`, `anpr_plate`, `camera_snapshots`, `total_anpr_samples`, `total_anpr_frames`, `anpr_status_counts`, `timestamp`. The last 5 frames per ANPR camera are kept as a fallback for a missing fleet snapshot.
   - `reset_session()`: stops threads and clears state.
 - **`stability.py`**: `ScaleStabilityMachine` (singleton `scale_state_machine`). States `SCALE_IDLE`, `SCALE_STABILIZING`, `SCALE_STABLE_RECORDED`. `process_new_weight`, `set_network_status`, `abort_offline_session`, `_trigger_upload`, `_transmit_online_weighment`. Calls `record_unsent_weighment()` when it drops a weighment.
@@ -61,7 +62,7 @@ Constants: `INTER_CHAR_TIMEOUT_S=0.3`, `MAX_BUFFER_LEN=256`, `SCALE_TIMEOUT=0.05
 
 | File | Role |
 | :--- | :--- |
-| `runner.py` | `run_nmcli` (locked, `sudo -n` when not root), `get_wifi_interface`, simulation mode |
+| `runner.py` | `run_nmcli` (locked, `sudo_prefix()` when not root), `get_wifi_interface`, simulation mode |
 | `activity.py` | `nmcli_lock`, `suspend_watchdog`, `is_watchdog_suspended` |
 | `connectivity.py` | `is_network_connected` (TCP to the Gluvok cloud host first, then 1.1.1.1:53 and 8.8.8.8:53, 1.5 s each) |
 | `watchdog.py` | `WiFiWatchdog` thread, `notify_network_status`, start, stop, `is_watchdog_running` |
@@ -79,12 +80,14 @@ Constants: `INTER_CHAR_TIMEOUT_S=0.3`, `MAX_BUFFER_LEN=256`, `SCALE_TIMEOUT=0.05
 
 ## `src/integrations/`
 
-- **`anpr.py`**: `send_frame_to_anpr_server` returns `(plate, status)`; `dispatch_anpr_batch` and `send_and_record_anpr_frame` run it in a pool; `get_highest_frequency_plate` votes; `resolve_anpr_endpoint` maps `0.0.0.0` to `127.0.0.1` and appends `/recognize`. Reads `results[0].plate` from Argus responses, or flat keys (`plate`, `number_plate`, `plate_number`, `text`, `result`).
+- **`anpr.py`**: `send_frame_to_anpr_server` returns `(plate, status)` and populates optional `meta_out["vehicle_box"]`; `dispatch_anpr_batch` and `send_and_record_anpr_frame` run it in a pool and invoke `callback` and optional `box_callback`; `get_highest_frequency_plate` votes; `resolve_anpr_endpoint` maps `0.0.0.0` to `127.0.0.1` and appends `/recognize`. Reads `results[0].plate` (and `vehicle_box` via `parse_box`) from Argus responses, or flat keys (`plate`, `number_plate`, `plate_number`, `text`, `result`).
 - **`gluvok.py`**: `post_to_cloud(package)` builds the image list and calls `transmit_entry_multipart(...)`, which returns `(ok, entry_id, error, timed_out)`. Single attempt, no verification step. Plates that are empty or placeholders (`UNKNOWN`, `NONE`, `NULL`, `SUCCESS`, ...) are sent as `NO_PLATE_DETECTED`.
 
 ## `src/services/image_compressor.py`
 
-`compress_image_bytes(bytes, max_dim=1920, quality=75)`: downscale (Pillow, EXIF orientation applied), then JPEG at quality 75 with optimization. Returns the input on decode or encode failure.
+- `parse_box(raw_box)`: validates `[x1, y1, x2, y2]` as 4 finite numbers, rounds to ints, and requires positive area (`x2 > x1` and `y2 > y1`).
+- `crop_image_bytes(bytes, box, quality=85)`: applies EXIF orientation, clamps box to image dimensions, crops, and encodes as JPEG; returns input unchanged on invalid/degenerate box or decode error.
+- `compress_image_bytes(bytes, max_dim=1920, quality=75)`: downscale (Pillow, EXIF orientation applied), then JPEG at quality 75 with optimization. Returns the input on decode or encode failure.
 
 ## `src/web/`
 
@@ -132,9 +135,9 @@ Files: `app.py` (`create_app`, security headers, error handlers), `server.py` (`
 `uv run pytest`. Files by area:
 
 - Scale and session: `test_scale_uart`, `test_session_fallback`, `test_thread_supervision`, `test_threading_isolation`, `test_online_transmission`
-- ANPR and cloud: `test_anpr_async`, `test_anpr_client`, `test_anpr_status_counts`, `test_cloud_post`, `test_camera`, `test_image_compressor`
+- ANPR and cloud: `test_anpr_async`, `test_anpr_client`, `test_anpr_crop`, `test_anpr_status_counts`, `test_cloud_post`, `test_camera`, `test_image_compressor`
 - Web: `test_web_server`, `test_auth_rate_limit`, `test_logout`, `test_security_headers`, `test_validation`
 - Wi-Fi: `test_wifi_manager`, `test_wifi_hotspot`, `test_wifi_portal`, `test_wifi_capport`, `test_wifi_vault`
-- Other: `test_credentials` (no credential literals outside `tests/`, secrets required), `test_deploy_unit`, `test_watchtower`, `test_license`, `test_logger`, `test_rgb_led`
+- Concurrency and other: `test_freethreaded_concurrency`, `test_freethreaded_runtime`, `test_credentials` (no credential literals outside `tests/`, secrets required), `test_deploy_unit`, `test_watchtower`, `test_license`, `test_logger`, `test_rgb_led`
 
 Before committing, run `uv run ruff check --fix`, `uv run ty check` and `uv run pytest`.
