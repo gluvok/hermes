@@ -8,12 +8,6 @@ from __future__ import annotations
 import unittest
 from unittest.mock import MagicMock, patch
 
-import src.services.image_compressor as _image_compressor
-
-_image_compressor.__dict__.setdefault(
-    "crop_image_bytes", lambda image_bytes, box: image_bytes
-)
-
 from src.core.session import SessionPhase, WeighbridgeSessionManager
 
 
@@ -120,20 +114,15 @@ class TestAnprVehicleCrop(unittest.TestCase):
         mock_crop.assert_called_once_with(b"frame_2", (15, 15, 150, 150))
         self.assertEqual(pkg["camera_snapshots"]["anpr_1"], b"cropped:frame_2")
 
-    def test_falls_back_to_uncropped_fleet_snapshot_when_box_missing_or_invalid(self):
+    def test_falls_back_to_uncropped_fleet_snapshot_when_box_missing(self):
         self.sm.start_session()
         sid = self.sm.session_id
         assert sid is not None
 
-        # None box and degenerate zero-area box should be ignored
+        # None box should be ignored
         self.assertTrue(
             self.sm.record_anpr_detection(
                 sid, 1, "DL01AA1111", "SUCCESS", None, b"frame_no_box"
-            )
-        )
-        self.assertTrue(
-            self.sm.record_anpr_detection(
-                sid, 1, "DL01AA1111", "SUCCESS", (10, 10, 10, 20), b"frame_zero_w"
             )
         )
         self.assertEqual(self.sm._anpr_box_candidates, {})

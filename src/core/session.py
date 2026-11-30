@@ -183,12 +183,9 @@ class WeighbridgeSessionManager:
                 )
                 return False
 
-            if image_bytes and _is_valid_vehicle_box(vehicle_box):
-                assert vehicle_box is not None
+            if image_bytes and vehicle_box is not None:
                 normalized_plate = (
-                    plate.strip().upper()
-                    if isinstance(plate, str) and plate.strip()
-                    else None
+                    plate.strip().upper() if plate and plate.strip() else None
                 )
                 candidates = self._anpr_box_candidates.setdefault(cam_idx, [])
                 if len(candidates) >= 5:
@@ -478,40 +475,18 @@ class WeighbridgeSessionManager:
                 pass
 
 
-def _is_valid_vehicle_box(box: Any) -> bool:
-    """Return True if box is a 4-coordinate bounding box with positive area."""
-    if box is None:
-        return False
-    try:
-        if len(box) != 4:
-            return False
-        x1, y1, x2, y2 = box
-        return x2 > x1 and y2 > y1
-    except (TypeError, ValueError):
-        return False
-
-
 def _select_anpr_box_candidate(
     candidates: list[tuple[str | None, tuple[int, int, int, int], bytes]],
     final_anpr_plate: str,
 ) -> tuple[tuple[int, int, int, int], bytes] | None:
-    """Pick the latest candidate matching final_anpr_plate, or latest with a valid box."""
+    """Pick the latest candidate matching final_anpr_plate, or the latest with frame bytes."""
     if final_anpr_plate != "NO_PLATE_DETECTED":
         for plate, vehicle_box, frame_bytes in reversed(candidates):
-            normalized = (
-                plate.strip().upper()
-                if isinstance(plate, str) and plate.strip()
-                else None
-            )
-            if (
-                normalized == final_anpr_plate
-                and frame_bytes
-                and _is_valid_vehicle_box(vehicle_box)
-            ):
+            if plate == final_anpr_plate and frame_bytes:
                 return vehicle_box, frame_bytes
 
     for _plate, vehicle_box, frame_bytes in reversed(candidates):
-        if frame_bytes and _is_valid_vehicle_box(vehicle_box):
+        if frame_bytes:
             return vehicle_box, frame_bytes
     return None
 

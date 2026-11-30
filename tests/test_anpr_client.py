@@ -3,7 +3,6 @@ import unittest
 from unittest.mock import MagicMock, patch
 
 import requests
-
 from src.integrations.anpr import (
     _parse_vehicle_box,
     dispatch_anpr_batch,

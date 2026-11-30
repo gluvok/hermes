@@ -2,7 +2,6 @@ import unittest
 
 import cv2
 import numpy as np
-
 from src.config.constants import ANPR_CAPTURE_INTERVAL, POST_STABILITY_DURATION
 from src.core.session import WeighbridgeSessionManager
 from src.core.stability import ScaleStabilityMachine, ScaleState
