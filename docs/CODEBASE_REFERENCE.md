@@ -69,8 +69,8 @@ Constants: `INTER_CHAR_TIMEOUT_S=0.3`, `MAX_BUFFER_LEN=256`, `SCALE_TIMEOUT=0.05
 | `connectivity.py` | `is_network_connected` (TCP to the Gluvok cloud host first, then 1.1.1.1:53 and 8.8.8.8:53, 1.5 s each) |
 | `watchdog.py` | `WiFiWatchdog` thread, `notify_network_status`, start, stop, `is_watchdog_running` |
 | `hotspot.py` | `start_hotspot`, `stop_hotspot`, `start_emergency_hotspot`, `stop_emergency_hotspot`, `is_hotspot_active` |
-| `connection.py` | `connect_wifi`, `connect_to_wifi`, `get_active_wifi_ssid`, `get_existing_profile` |
-| `scanner.py` | `scan_networks`, `get_available_networks` |
+| `connection.py` | `connect_wifi`, `connect_to_wifi`, `get_active_wifi_ssid` |
+| `scanner.py` | `scan_networks` |
 | `ip.py`, `constants.py` | Gateway lookup; SSID `hermes`, `10.42.0.1`, ports 80 and 5354 |
 | `portal_service.py` | `PortalService` starts and stops DNS and HTTP portal |
 | `portal_http.py`, `portal_handlers.py` | HTTP server and handler (`/connect`, `/networks`, `/status`, probes, `/.well-known/captive-portal`) |

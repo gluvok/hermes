@@ -83,6 +83,25 @@ def _fetch_rtsp_frame(rtsp_url: str, timeout: float) -> bytes | None:
         return None
 
 
+def _fetch_all(urls: dict[str, str]) -> dict[str, bytes | None]:
+    """Fetches every label's URL at once; a camera that fails or raises maps to None."""
+    if len(urls) == 1:
+        ((label, url),) = urls.items()
+        return {label: fetch_image_bytes(url)}
+
+    results: dict[str, bytes | None] = {}
+    with ThreadPoolExecutor(max_workers=min(len(urls), MAX_PARALLEL_CAMERA_WORKERS)) as executor:
+        future_to_label = {executor.submit(fetch_image_bytes, url): label for label, url in urls.items()}
+        for future in as_completed(future_to_label):
+            label = future_to_label[future]
+            try:
+                results[label] = future.result()
+            except (requests.RequestException, OSError, ValueError, RuntimeError) as exc:
+                logger.error(f"[Camera] {label} snapshot generated exception: {_mask(exc)}")
+                results[label] = None
+    return results
+
+
 def capture_anpr_snapshots(
     camera_urls: list[str] | None = None,
 ) -> list[tuple[int, str, bytes | None]]:
@@ -94,27 +113,8 @@ def capture_anpr_snapshots(
     urls = camera_urls if camera_urls is not None else config.anpr_camera_urls
     if not urls:
         return []
-
-    if len(urls) == 1:
-        img_bytes = fetch_image_bytes(urls[0])
-        return [(1, urls[0], img_bytes)]
-
-    workers = min(len(urls), MAX_PARALLEL_CAMERA_WORKERS)
-    results_dict: dict[int, bytes | None] = {}
-    with ThreadPoolExecutor(max_workers=workers) as executor:
-        future_to_idx = {
-            executor.submit(fetch_image_bytes, url): idx + 1
-            for idx, url in enumerate(urls)
-        }
-        for future in as_completed(future_to_idx):
-            cam_idx = future_to_idx[future]
-            try:
-                results_dict[cam_idx] = future.result()
-            except (requests.RequestException, OSError, ValueError, RuntimeError) as exc:
-                logger.error(f"[Camera] ANPR Camera {cam_idx} generated exception: {_mask(exc)}")
-                results_dict[cam_idx] = None
-
-    return [(idx + 1, url, results_dict.get(idx + 1)) for idx, url in enumerate(urls)]
+    results = _fetch_all({f"anpr_{idx}": url for idx, url in enumerate(urls, 1)})
+    return [(idx, url, results[f"anpr_{idx}"]) for idx, url in enumerate(urls, 1)]
 
 
 def capture_all_camera_snapshots(
@@ -128,38 +128,16 @@ def capture_all_camera_snapshots(
     """
     a_urls = anpr_urls if anpr_urls is not None else config.anpr_camera_urls
     x_urls = aux_urls if aux_urls is not None else config.auxiliary_camera_urls
-
-    labeled_tasks: list[tuple[str, str]] = []
-    for idx, url in enumerate(a_urls):
-        labeled_tasks.append((f"anpr_{idx + 1}", url))
-    for idx, url in enumerate(x_urls):
-        labeled_tasks.append((f"aux_{idx + 1}", url))
-
-    if not labeled_tasks:
+    urls = {f"anpr_{idx}": url for idx, url in enumerate(a_urls, 1)}
+    urls.update({f"aux_{idx}": url for idx, url in enumerate(x_urls, 1)})
+    if not urls:
         return {}
 
-    workers = min(len(labeled_tasks), MAX_PARALLEL_CAMERA_WORKERS)
-    results: dict[str, bytes | None] = {}
     start_time = time.time()
-
-    with ThreadPoolExecutor(max_workers=workers) as executor:
-        future_to_label = {
-            executor.submit(fetch_image_bytes, url): label
-            for label, url in labeled_tasks
-        }
-        for future in as_completed(future_to_label):
-            label = future_to_label[future]
-            try:
-                img_bytes = future.result()
-                results[label] = img_bytes
-                status = "SUCCESS" if img_bytes else "FAILED"
-                logger.info(f"[Camera] Full fleet {label} capture: {status}")
-            except (requests.RequestException, OSError, ValueError, RuntimeError) as exc:
-                logger.error(f"[Camera] {label} snapshot generated exception: {_mask(exc)}")
-                results[label] = None
-
-    elapsed = time.time() - start_time
-    logger.info(f"[Camera] Full fleet capture ({len(labeled_tasks)} cameras) completed in {elapsed:.2f}s")
+    results = _fetch_all(urls)
+    for label, img_bytes in results.items():
+        logger.info(f"[Camera] Full fleet {label} capture: {'SUCCESS' if img_bytes else 'FAILED'}")
+    logger.info(f"[Camera] Full fleet capture ({len(urls)} cameras) completed in {time.time() - start_time:.2f}s")
     return results
 
 

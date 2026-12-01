@@ -8,22 +8,10 @@ automatic reconnect resilience for industrial deployments.
 reader.py owns the serial port and its thread, parser.py reads a weight out of a packet.
 """
 
-from __future__ import annotations
-
-from src.devices.scale.reader import (
-    ScaleUARTReader,
-    get_current_baudrate,
-    get_current_serial_port,
-    get_uart_reader,
-    handle_scale_char,
-    handle_scale_char_processed,
-)
+from src.devices.scale.reader import ScaleUARTReader, get_uart_reader, handle_scale_char
 
 __all__ = [
     "ScaleUARTReader",
-    "get_current_baudrate",
-    "get_current_serial_port",
     "get_uart_reader",
     "handle_scale_char",
-    "handle_scale_char_processed",
 ]

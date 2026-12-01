@@ -129,7 +129,7 @@ class ScaleUARTReader:
             return
 
         try:
-            n = getattr(ser, "in_waiting", 1) or 1
+            n = ser.in_waiting or 1
             raw = ser.read(max(1, min(n, 64)))
         except (serial.SerialException, OSError, TypeError) as e:
             if self._stop_event.is_set():
@@ -185,10 +185,7 @@ class ScaleUARTReader:
                     self._line_buffer.clear()
 
             if buf_to_parse:
-                try:
-                    self._parse_raw_buffer(buf_to_parse)
-                except Exception:
-                    logger.exception("[Scale] pipeline error; packet dropped")
+                self._parse_raw_buffer(buf_to_parse)
 
     def _check_timeout_flush(self):
         """Flushes the line buffer if inter-character timeout (300ms) has elapsed."""
@@ -199,16 +196,16 @@ class ScaleUARTReader:
                 self._line_buffer.clear()
 
         if buf_to_parse:
-            try:
-                self._parse_raw_buffer(buf_to_parse)
-            except Exception:
-                logger.exception("[Scale] pipeline error; packet dropped")
+            self._parse_raw_buffer(buf_to_parse)
 
     def _parse_raw_buffer(self, buf: bytes):
         """Extracts weight numeric value from raw packet buffer and notifies stability logic."""
-        weight = extract_weight(buf)
-        if weight is not None:
-            handle_scale_char_processed(weight)
+        try:
+            weight = extract_weight(buf)
+            if weight is not None:
+                handle_scale_char_processed(weight)
+        except Exception:
+            logger.exception("[Scale] pipeline error; packet dropped")
 
 
 # Module-level singleton and callback bridge

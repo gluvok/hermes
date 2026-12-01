@@ -20,18 +20,22 @@ class FleetCapture(SessionState):
         with self._lock:
             if self.phase != SessionPhase.PHASE_STABILIZING:
                 return
-            if self._fleet_snapshot_thread and self._fleet_snapshot_thread.is_alive():
-                return
             logger.info(
                 f"[Session {self.session_id}] Mid-stability mark reached. "
                 "Triggering all-camera snapshots and pre-compressing in background..."
             )
-            self._fleet_snapshot_thread = threading.Thread(
-                target=self._capture_all_cameras_in_background,
-                name=f"FleetCapture_{self.session_id}",
-                daemon=True,
-            )
-            self._fleet_snapshot_thread.start()
+            self._start_fleet_capture()
+
+    def _start_fleet_capture(self) -> None:
+        """Starts the fleet-capture thread unless one is already running. Call with the lock held."""
+        if self._fleet_snapshot_thread and self._fleet_snapshot_thread.is_alive():
+            return
+        self._fleet_snapshot_thread = threading.Thread(
+            target=self._capture_all_cameras_in_background,
+            name=f"FleetCapture_{self.session_id}",
+            daemon=True,
+        )
+        self._fleet_snapshot_thread.start()
 
     def _capture_all_cameras_in_background(self) -> None:
         """Background worker to fetch full-fleet snapshots and pre-compress them in RAM."""

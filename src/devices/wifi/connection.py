@@ -26,13 +26,6 @@ def get_active_wifi_ssid(iface: str | None = None) -> str | None:
     return None
 
 
-def get_existing_profile(ssid: str) -> bool:
-    if not runner.is_nmcli_available() or runner.SIMULATION_STATE["enabled"]:
-        return True
-    code, out = runner.run_nmcli(["-t", "-f", "NAME", "connection", "show"])
-    return code == 0 and ssid in [line.strip() for line in out.splitlines()]
-
-
 def _is_client_profile_for(ssid: str) -> bool:
     """True only for a station-mode Wi-Fi profile named and configured for `ssid` (never the AP)."""
     code, out = runner.run_nmcli(

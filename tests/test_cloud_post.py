@@ -13,7 +13,7 @@ from PIL import Image
 from src.config import ConfigManager, config
 from src.config.constants import CLOUD_MAX_IMAGE_BYTES
 from src.config.manager import _gluvok_base_url
-from src.core.telemetry import get_error_counts, get_system_events, reset_state
+from src.core.telemetry import get_error_counts, get_system_events, reset_telemetry
 from src.integrations.gluvok import post_to_cloud, transmit_entry_multipart
 from src.integrations.gluvok.client import _RETRY
 from src.integrations.gluvok.payload import build_multipart_files
@@ -21,14 +21,14 @@ from src.integrations.gluvok.payload import build_multipart_files
 
 class TestCloudPost(unittest.TestCase):
     def setUp(self):
-        reset_state()
+        reset_telemetry()
         for name, value in (("device_id", "test-device"), ("device_key", "test-device-key")):
             patcher = patch.object(ConfigManager, name, value)
             patcher.start()
             self.addCleanup(patcher.stop)
 
     def tearDown(self):
-        reset_state()
+        reset_telemetry()
 
     @patch("src.integrations.gluvok.client.requests.Session.post")
     def test_post_to_cloud_success_201_preserves_payload(self, mock_post: Mock):

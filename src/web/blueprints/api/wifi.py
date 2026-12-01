@@ -16,8 +16,8 @@ from src.web.blueprints.api.blueprint import api_bp
 @api_bp.route("/wifi/scan", methods=["GET"])
 def get_scanned_networks():
     """Returns scanned Wi-Fi access points via nmcli."""
-    from src.devices.wifi import get_available_networks
-    return jsonify({"success": True, "networks": get_available_networks()}), 200
+    from src.devices.wifi import scan_networks
+    return jsonify({"success": True, "networks": scan_networks()}), 200
 
 
 @api_bp.route("/wifi/saved", methods=["GET"])

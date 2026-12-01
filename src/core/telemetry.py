@@ -16,7 +16,7 @@ from typing import Any
 _system_events: list[dict[str, str]] = []
 _events_lock = threading.Lock()
 
-_latest_weighment: dict[str, Any] = {
+_NO_WEIGHMENT: dict[str, Any] = {
     "session_id": None,
     "plate": None,
     "weight": 0.0,
@@ -24,6 +24,7 @@ _latest_weighment: dict[str, Any] = {
     "is_error": False,
     "status_code": "READY",
 }
+_latest_weighment = dict(_NO_WEIGHMENT)
 _error_counts: dict[str, int] = {}
 # Weighments lost for good: discarded offline, rejected with a 400, or the outbox was full or unwritable.
 _unsent_weighments = 0
@@ -55,12 +56,14 @@ def record_weighment_result(
 ) -> None:
     """Records the latest weighbridge session outcome and updates live error counters."""
     with _live_lock:
-        _latest_weighment["session_id"] = session_id
-        _latest_weighment["plate"] = plate
-        _latest_weighment["weight"] = weight
-        _latest_weighment["timestamp"] = time.strftime("%H:%M:%S")
-        _latest_weighment["is_error"] = is_error
-        _latest_weighment["status_code"] = status_code
+        _latest_weighment.update(
+            session_id=session_id,
+            plate=plate,
+            weight=weight,
+            timestamp=time.strftime("%H:%M:%S"),
+            is_error=is_error,
+            status_code=status_code,
+        )
 
         if is_error or status_code not in ("SUCCESS", "READY"):
             _error_counts[status_code] = _error_counts.get(status_code, 0) + 1
@@ -138,17 +141,9 @@ def reset_telemetry() -> None:
         _unsent_weighments = 0
         _outbox_pending = 0
         _cloud_auth_failures = 0
-        _latest_weighment["session_id"] = None
-        _latest_weighment["plate"] = None
-        _latest_weighment["weight"] = 0.0
-        _latest_weighment["timestamp"] = None
-        _latest_weighment["is_error"] = False
-        _latest_weighment["status_code"] = "READY"
+        _latest_weighment.update(_NO_WEIGHMENT)
         _error_counts.clear()
 
-
-# Convenience alias matching legacy tests/callers
-reset_state = reset_telemetry
 
 __all__ = [
     "get_cloud_auth_failures",
@@ -162,7 +157,6 @@ __all__ = [
     "record_system_event",
     "record_unsent_weighment",
     "record_weighment_result",
-    "reset_state",
     "reset_telemetry",
     "set_outbox_pending",
 ]

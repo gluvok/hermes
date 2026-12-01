@@ -12,8 +12,6 @@ succeed: it is logged and dropped.
 store.py is the SQLite queue, drain.py the thread that empties it.
 """
 
-from __future__ import annotations
-
 from src.core.outbox.drain import (
     drain_once,
     is_outbox_drain_running,
@@ -21,16 +19,13 @@ from src.core.outbox.drain import (
     stop_outbox_drain,
     wake_outbox_drain,
 )
-from src.core.outbox.store import OutboxRow, enqueue, next_row, note_attempt, remove
+from src.core.outbox.store import enqueue, next_row
 
 __all__ = [
-    "OutboxRow",
     "drain_once",
     "enqueue",
     "is_outbox_drain_running",
     "next_row",
-    "note_attempt",
-    "remove",
     "start_outbox_drain",
     "stop_outbox_drain",
     "wake_outbox_drain",

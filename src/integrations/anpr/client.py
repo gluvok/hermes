@@ -54,10 +54,7 @@ def send_frame_to_anpr_server(
     start_time = time.time()
     try:
         files = {"file": ("frame.jpg", image_bytes, "image/jpeg")}
-        if session is not None:
-            response = session.post(target_url, files=files, timeout=timeout)
-        else:
-            response = requests.post(target_url, files=files, timeout=timeout)
+        response = (session or requests).post(target_url, files=files, timeout=timeout)
         elapsed_ms = (time.time() - start_time) * 1000.0
         return parse_anpr_response(response, elapsed_ms=elapsed_ms, meta_out=meta_out)
     except requests.exceptions.Timeout:

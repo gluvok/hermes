@@ -102,21 +102,12 @@ def _record_session_telemetry(
     anpr_status_counts: dict[str, int],
 ) -> None:
     """Bridge completed session outcome to core telemetry store."""
-    try:
-        record_weighment_result(
-            session_id=str(session_id),
-            plate=plate,
-            weight=weight,
-            is_error=is_error,
-            status_code=plate if is_error else "SUCCESS",
-        )
-        record_system_event(
-            "WEIGHMENT",
-            f"Session {session_id}: {weight:.3f} kg -> Plate: '{plate}'",
-        )
-        record_system_event(
-            "ANPR",
-            f"Session {session_id} statuses: {anpr_status_counts}",
-        )
-    except (ImportError, AttributeError, ValueError) as e:
-        logger.debug(f"[Session] Error recording live telemetry: {e}")
+    record_weighment_result(
+        session_id=str(session_id),
+        plate=plate,
+        weight=weight,
+        is_error=is_error,
+        status_code=plate if is_error else "SUCCESS",
+    )
+    record_system_event("WEIGHMENT", f"Session {session_id}: {weight:.3f} kg -> Plate: '{plate}'")
+    record_system_event("ANPR", f"Session {session_id} statuses: {anpr_status_counts}")

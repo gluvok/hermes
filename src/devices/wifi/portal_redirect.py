@@ -18,7 +18,7 @@ def _find_bin(name: str) -> str | None:
 
 
 def _run_cmd(cmd: list[str]) -> bool:
-    pfx = ["sudo", "-n"] if getattr(os, "geteuid", lambda: 0)() != 0 and _find_bin("sudo") else []
+    pfx = ["sudo", "-n"] if os.geteuid() != 0 and _find_bin("sudo") else []
     try:
         return subprocess.run(pfx + cmd, capture_output=True, timeout=2.0, check=False).returncode == 0
     except (subprocess.SubprocessError, OSError): return False

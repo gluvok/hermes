@@ -85,7 +85,7 @@ class TestWiFiManager(unittest.TestCase):
         mock_save.assert_called_once()
 
     def test_scan_and_available_networks(self) -> None:
-        nets = scanner.get_available_networks()
+        nets = scanner.scan_networks()
         self.assertIsInstance(nets, list)
         self.assertTrue(len(nets) > 0)
         self.assertIn("ssid", nets[0])
@@ -97,7 +97,6 @@ class TestWiFiManager(unittest.TestCase):
 
     def test_availability_flags(self) -> None:
         self.assertIsInstance(runner.is_nmcli_available(), bool)
-        self.assertTrue(connection.get_existing_profile("AnySSID"))
 
 
 class TestConnectWifiHardening(unittest.TestCase):

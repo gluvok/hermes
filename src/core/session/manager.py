@@ -65,20 +65,8 @@ class WeighbridgeSessionManager(AnprSampling, FleetCapture, Packaging):
                 daemon=True,
             )
             self._anpr_thread.start()
-
-        need_fleet_thread = False
-        with self._lock:
-            if not self._fleet_snapshots and (
-                not self._fleet_snapshot_thread or not self._fleet_snapshot_thread.is_alive()
-            ):
-                need_fleet_thread = True
-        if need_fleet_thread:
-            self._fleet_snapshot_thread = threading.Thread(
-                target=self._capture_all_cameras_in_background,
-                name=f"FleetCapture_{self.session_id}",
-                daemon=True,
-            )
-            self._fleet_snapshot_thread.start()
+            if not self._fleet_snapshots:  # the mid-stability capture never ran or has not finished
+                self._start_fleet_capture()
 
     def check_session_progress(self) -> dict[str, Any] | None:
         """Checks if post-stabilization timer expired. Finalizes session immediately without blocking."""

@@ -45,9 +45,5 @@ def scan_networks(iface: str | None = None) -> list[dict[str, Any]]:
     return sorted(results.values(), key=lambda x: int(x["signal"]), reverse=True)
 
 
-def get_available_networks() -> list[dict[str, Any]]:
-    """Public Hermes API adapter for scanning nearby networks."""
-    return scan_networks()
 
-
-__all__ = ["get_available_networks", "scan_networks"]
+__all__ = ["scan_networks"]

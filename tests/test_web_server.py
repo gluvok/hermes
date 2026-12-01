@@ -6,7 +6,7 @@ from unittest.mock import patch
 
 from src.config import client_config as cc
 from src.config import config
-from src.core.telemetry import reset_state
+from src.core.telemetry import reset_telemetry
 from src.web import auth
 from src.web.app import create_app
 from src.web.auth import reset_auth_state
@@ -15,7 +15,7 @@ from src.web.server import FallbackWebServer
 
 class TestFlaskDiagnosticsApp(unittest.TestCase):
     def setUp(self):
-        reset_state()
+        reset_telemetry()
         reset_auth_state()
         import sqlite3
 
