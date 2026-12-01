@@ -16,7 +16,6 @@ from src.config.constants import (
     CLOUD_POST_RETRIES,
     CLOUD_POST_TIMEOUT,
     CLOUD_RETRY_AFTER_MAX_S,
-    GLUVOK_BASE_URL,
 )
 from src.integrations.gluvok.payload import (
     build_multipart_files,
@@ -85,7 +84,7 @@ def transmit_entry_multipart(
         record_cloud_event("CLOUD_AUTH_FAILED", msg, is_error=True)
         return False, None, msg, False
 
-    entries_url = f"{GLUVOK_BASE_URL}/api/entries/automatic"
+    entries_url = f"{config.gluvok_base_url}/api/entries/automatic"
     # One key per weighment: fallbacks, retries and outbox replays reuse it, so janus never double-counts.
     headers = {"x-api-key": str(config.device_key), "Idempotency-Key": idempotency_key or str(uuid.uuid7())}
     safe_plate = normalize_plate(detected_vehicle_number)

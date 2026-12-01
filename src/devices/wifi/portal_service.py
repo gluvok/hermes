@@ -25,9 +25,6 @@ class PortalService:
         self._http: CaptiveHTTPServer | None = None
         self._active = False
 
-    def is_running(self) -> bool:
-        return self._active
-
     def start(self, ip: str = DEFAULT_GATEWAY_IP, http_port: int = DEFAULT_PORTAL_PORT, dns_port: int = DEFAULT_DNS_PORT, iface: str = "wlan0") -> bool:
         if self._active: return True
         ensure_local_domain("hermes.local")

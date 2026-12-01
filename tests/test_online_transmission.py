@@ -128,7 +128,7 @@ def test_drop_below_threshold_during_session_sets_led_idle(mock_sm, mock_led):
     mock_led.set_idle.assert_called_once()
 
 
-@patch("src.core.stability.OFFLINE_QUEUE_ENABLED", True)
+@patch("src.config.config.offline_queue_enabled", True)
 @patch("src.devices.led_controller")
 @patch(
     "src.integrations.gluvok.post_to_cloud",
@@ -143,7 +143,7 @@ def test_failed_upload_is_queued_not_lost(mock_post, mock_led):
     assert mock_post.call_args.kwargs["on_retry"] is mock_led.set_upload_retrying
 
 
-@patch("src.core.stability.OFFLINE_QUEUE_ENABLED", False)
+@patch("src.config.config.offline_queue_enabled", False)
 @patch("src.devices.led_controller")
 @patch(
     "src.integrations.gluvok.post_to_cloud",
@@ -156,7 +156,7 @@ def test_failed_upload_is_dropped_and_counted_when_the_queue_is_off(mock_post, m
     assert get_outbox_pending() == 0
 
 
-@patch("src.core.stability.OFFLINE_QUEUE_ENABLED", True)
+@patch("src.config.config.offline_queue_enabled", True)
 @patch("src.devices.led_controller")
 @patch("src.integrations.gluvok.post_to_cloud", side_effect=OSError("link down"))
 def test_upload_exception_is_queued_not_lost(mock_post, mock_led):

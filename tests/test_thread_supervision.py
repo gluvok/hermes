@@ -100,7 +100,7 @@ def _supervise(monkeypatch, reader_alive: bool, watchdog_running: bool, queue_en
     monkeypatch.setattr(main, "get_uart_reader", lambda: reader)
     monkeypatch.setattr(main, "is_watchdog_running", lambda: watchdog_running)
     monkeypatch.setattr(main, "start_wifi_watchdog", lambda interval=1.0: restarts.append(interval) or True)
-    monkeypatch.setattr(main, "OFFLINE_QUEUE_ENABLED", queue_enabled)
+    monkeypatch.setattr(config, "offline_queue_enabled", queue_enabled)
     monkeypatch.setattr(main, "is_outbox_drain_running", lambda: False)
     monkeypatch.setattr(main, "start_outbox_drain", lambda: restarts.append("outbox"))
     main._supervise_threads()

@@ -14,8 +14,8 @@ The weighment itself: from the first weight above the threshold to an entry the 
 ## One weighment
 
 1. `devices/scale/` feeds each weight to `stability.process_new_weight`.
-2. Above the threshold a session starts: `session/` samples the ANPR cameras once a second.
-3. After 10 s of steady weight, then 5 s more, the session returns a package: plate, weight, snapshots.
+2. Above the threshold a session starts.
+3. After 10 s of steady weight `session/` samples the ANPR cameras once a second for 5 s, then returns a package: plate, weight, snapshots.
 4. `stability.py` uploads it on its own thread. A failed upload goes to the outbox when the queue is on, and is otherwise dropped and counted.
 
 ## session/
@@ -26,7 +26,7 @@ The weighment itself: from the first weight above the threshold to an entry the 
 | :--- | :--- |
 | `state.py` | `SessionPhase`, and `SessionState`: every field a session collects, plus the lock |
 | `manager.py` | The lifecycle: `start_session`, `on_weight_stabilized`, `check_session_progress`, `reset_session` |
-| `anpr_sampling.py` | The once-a-second ANPR capture loop and the Argus readings it records |
+| `anpr_sampling.py` | The once-a-second ANPR capture loop that runs after the weight locks and the Argus readings it records |
 | `fleet_capture.py` | One compressed snapshot from every camera, taken on a background thread |
 | `packaging.py` | Builds the final package: winning plate, cropped ANPR frames, snapshots |
 

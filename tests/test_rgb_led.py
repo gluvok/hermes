@@ -188,7 +188,7 @@ class TestRGBLedController(unittest.TestCase):
         time.sleep(0.1)
         self.assertEqual(self.controller.current_color, LEDColor.CYAN)
 
-    @patch("src.devices.led.controller.OFFLINE_QUEUE_ENABLED", True)
+    @patch("src.config.config.offline_queue_enabled", True)
     def test_flag_on_led_stays_red_while_weighing_offline(self):
         self.controller.set_network_status(False)
         self.controller.set_active()

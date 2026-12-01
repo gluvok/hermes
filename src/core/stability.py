@@ -16,11 +16,6 @@ from enum import Enum
 from typing import Any
 
 from src.config import config
-from src.config.constants import (
-    OFFLINE_QUEUE_ENABLED,
-    STABILITY_DURATION,
-    STABILITY_TOLERANCE,
-)
 from src.core.session import session_manager
 
 logger = logging.getLogger(__name__)
@@ -54,7 +49,7 @@ class ScaleStabilityMachine:
         with self._lock:
             came_online = is_online and not self._is_online
             self._is_online = is_online
-            if not is_online and not OFFLINE_QUEUE_ENABLED:
+            if not is_online and not config.offline_queue_enabled:
                 self.abort_offline_session()
         if came_online:
             from src.core import outbox
@@ -110,8 +105,8 @@ class ScaleStabilityMachine:
         return False
 
     def _evaluate_stability_window(self, parsed_weight: float, now: float):
-        duration = getattr(config, "stability_duration", STABILITY_DURATION)
-        tolerance = getattr(config, "stability_tolerance", STABILITY_TOLERANCE)
+        duration = config.stability_duration
+        tolerance = config.stability_tolerance
         if abs(parsed_weight - self._current_stable_candidate) <= tolerance:
             elapsed = now - self._candidate_start_time
             if elapsed >= (duration / 2.0) and not self._mid_stability_triggered:
@@ -142,7 +137,7 @@ class ScaleStabilityMachine:
             self._process_new_weight(parsed_weight)
 
     def _process_new_weight(self, parsed_weight: float):
-        if not self._is_online and not OFFLINE_QUEUE_ENABLED:
+        if not self._is_online and not config.offline_queue_enabled:
             return
 
         now = time.time()
@@ -225,7 +220,7 @@ class ScaleStabilityMachine:
             logger.info(f"[Weighment] Uploaded session {session_id} to cloud (entry {entry_id}).")
             return
         logger.error(f"[Weighment] Cloud upload failed for {session_id}: {err}")
-        if OFFLINE_QUEUE_ENABLED and not is_validation_rejection(err):
+        if config.offline_queue_enabled and not is_validation_rejection(err):
             if outbox.enqueue(key, *package_to_entry(session_package)):
                 led_controller.trigger_recorded(LED_CLOUD_SUCCESS_DURATION)  # recorded: the truck may leave
         else:

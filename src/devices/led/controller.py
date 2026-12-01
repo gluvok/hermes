@@ -6,7 +6,7 @@ import logging
 import threading
 import time
 
-from src.config.constants import OFFLINE_QUEUE_ENABLED
+from src.config import config
 from src.devices.led.colors import LEDColor
 from src.devices.led.driver import LEDHardwareDriver
 
@@ -82,7 +82,7 @@ class RGBLedController:
             self._is_online = is_online
             if not is_online:
                 self._is_retrying = False  # yellow (or the offline session's red) explains it better
-            if not is_online and not (OFFLINE_QUEUE_ENABLED and self._is_active_session):
+            if not is_online and not (config.offline_queue_enabled and self._is_active_session):
                 self._is_active_session = False
                 self._cancel_timer()
             self._refresh()
@@ -96,7 +96,7 @@ class RGBLedController:
     def set_active(self) -> None:
         """Sets LED to Red when vehicle weight detected (only when online, or when queueing offline)."""
         with self._lock:
-            self._is_active_session = self._is_online or OFFLINE_QUEUE_ENABLED
+            self._is_active_session = self._is_online or config.offline_queue_enabled
             self._is_retrying = False
             if self._is_active_session:
                 self._cancel_timer()

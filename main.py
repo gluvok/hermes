@@ -24,7 +24,6 @@ logger = logging.getLogger(__name__)
 
 # ── Import decoupled layer modules ───────────────────────────────────────────
 from src.config import config
-from src.config.constants import OFFLINE_QUEUE_ENABLED
 from src.core import (
     init_db,
     scale_state_machine,
@@ -100,7 +99,7 @@ def setup():
     init_db()
 
     # Replay weighments whose upload failed (survives restarts: rows live in SQLite)
-    if OFFLINE_QUEUE_ENABLED:
+    if config.offline_queue_enabled:
         start_outbox_drain()
 
     # Log active client settings
@@ -128,7 +127,7 @@ def _supervise_threads() -> None:
     if not is_watchdog_running():
         logger.error("[Main] Wi-Fi watchdog thread is dead. Restarting...")
         start_wifi_watchdog(interval=1.0)
-    if OFFLINE_QUEUE_ENABLED and not is_outbox_drain_running():
+    if config.offline_queue_enabled and not is_outbox_drain_running():
         logger.error("[Main] Outbox drain thread is dead. Restarting...")
         start_outbox_drain()
 

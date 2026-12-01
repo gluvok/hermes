@@ -23,7 +23,7 @@ def _no_hardware(monkeypatch: pytest.MonkeyPatch) -> None:
 
 @pytest.mark.parametrize(("flag", "state"), [(True, ScaleState.SCALE_STABILIZING), (False, ScaleState.SCALE_IDLE)])
 def test_offline_weighing_follows_the_flag(monkeypatch: pytest.MonkeyPatch, flag: bool, state: ScaleState) -> None:
-    monkeypatch.setattr("src.core.stability.OFFLINE_QUEUE_ENABLED", flag)
+    monkeypatch.setattr("src.config.config.offline_queue_enabled", flag)
     machine = ScaleStabilityMachine()
     machine._is_online = False
     machine.process_new_weight(config.weight_threshold + 1000.0)
@@ -37,7 +37,7 @@ def test_offline_weighing_follows_the_flag(monkeypatch: pytest.MonkeyPatch, flag
 def test_wifi_drop_mid_weighment_aborts_only_without_the_flag(
     monkeypatch: pytest.MonkeyPatch, flag: bool, state: ScaleState, resets: int
 ) -> None:
-    monkeypatch.setattr("src.core.stability.OFFLINE_QUEUE_ENABLED", flag)
+    monkeypatch.setattr("src.config.config.offline_queue_enabled", flag)
     machine = ScaleStabilityMachine()
     machine.state = ScaleState.SCALE_STABILIZING
     with patch("src.core.stability.session_manager.reset_session") as reset_session:

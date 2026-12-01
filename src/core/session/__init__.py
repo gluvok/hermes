@@ -2,7 +2,7 @@
 session — Weighbridge Session Lifecycle Orchestrator
 ====================================================
 Manages weighbridge session lifecycle, Camera 1 ANPR capture loop thread,
-auxiliary camera snapshots, 10-second post-stabilization timing, and data packaging.
+auxiliary camera snapshots, 5-second post-stabilization timing, and data packaging.
 
 manager.py holds the lifecycle. It inherits one concern each from anpr_sampling.py,
 fleet_capture.py and packaging.py, which all share the state and lock in state.py.

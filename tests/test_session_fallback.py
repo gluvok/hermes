@@ -21,11 +21,8 @@ class TestSessionErrorFallback(unittest.TestCase):
         self.fleet_snaps_patcher.stop()
         self.sm.reset_session()
 
-    @patch("src.core.session.anpr_sampling.send_frame_to_anpr_server")
-    def test_session_recognition_failure_sends_no_plate_detected_and_includes_image(self, mock_send):
+    def test_session_recognition_failure_sends_no_plate_detected_and_includes_image(self):
         fake_truck_frame = b"\xff\xd8\xff\xe0\x00\x10JFIF_TRUCK_FRAME"
-        mock_send.return_value = (None, "NO_PLATE_DETECTED")
-
         self.sm.start_session()
         self.assertEqual(self.sm.phase, SessionPhase.PHASE_STABILIZING)
 
@@ -48,8 +45,7 @@ class TestSessionErrorFallback(unittest.TestCase):
         # 2. Verify the truck image is still present in the final package
         self.assertEqual(pkg["camera_snapshots"]["anpr_1"], fake_truck_frame)
 
-    @patch("src.core.session.anpr_sampling.send_frame_to_anpr_server")
-    def test_session_prefers_valid_plate_over_transient_errors(self, mock_send):
+    def test_session_prefers_valid_plate_over_transient_errors(self):
         fake_truck_frame = b"\xff\xd8\xff\xe0\x00\x10JFIF_TRUCK_FRAME"
 
         self.sm.start_session()

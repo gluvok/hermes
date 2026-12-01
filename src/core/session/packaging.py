@@ -23,10 +23,13 @@ class Packaging(SessionState):
             self._fleet_snapshot_thread.join(timeout=0.3)
 
         with self._lock:
-            pending = list(self._pending_anpr_futures)
+            pending = self._pending_anpr_futures
+            self._pending_anpr_futures = []
 
-        if pending:
-            concurrent.futures.wait(pending, timeout=0.3)
+        # The upload starts now: drop the Argus requests still queued, give the ones mid-flight a moment.
+        for future in pending:
+            future.cancel()
+        concurrent.futures.wait(pending, timeout=0.3)
 
         with self._lock:
             if self._anpr_plates:

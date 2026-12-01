@@ -25,10 +25,10 @@ graph TD
 
 One weighment, in order:
 
-1. The scale reports a weight at or above `min_weight`. The stability machine starts a session, which starts a 1 s ANPR loop: every ANPR camera is grabbed and each frame is sent to Argus in a worker pool.
+1. The scale reports a weight at or above `min_weight`. The stability machine starts a session. Nothing is sent to Argus yet.
 2. Halfway through the stability window (`stability_duration / 2`), a background thread grabs every camera (ANPR and auxiliary) and compresses each frame in RAM.
-3. When the weight has stayed within `stability_tolerance` for `stability_duration` (default 10 s, ±2 kg), the stable weight is locked and a 5 s post-stability timer starts.
-4. After 5 s the session is finalized without waiting on slow Argus calls. The plate is the most frequent reading across all samples, or `NO_PLATE_DETECTED`.
+3. When the weight has stayed within `stability_tolerance` for `stability_duration` (default 10 s, ±2 kg), the stable weight is locked and a 5 s post-stability timer starts. The ANPR loop starts with it: at 0 s, 1 s, ... 5 s every ANPR camera is grabbed and each frame is queued for Argus on a 2-worker pool.
+4. After 5 s the session is finalized without waiting on slow Argus calls: requests still queued are cancelled. The plate is the most frequent reading across all samples, or `NO_PLATE_DETECTED`.
 5. If Hermes is online, a `CloudUpload_<session_id>` thread posts the package to the cloud. The state machine then ignores the scale until the weight falls below `min_weight` (one upload per truck).
 
 `main.loop()` and the UART thread both call `check_session_progress()`. The phase change inside it is lock-protected, so only one caller receives the package.
@@ -36,7 +36,7 @@ One weighment, in order:
 ### The queue is opt-in: offline weighing and replay of failed uploads
 
 - By default, while the watchdog reports offline, the state machine ignores scale input and aborts any active session. A failed upload is dropped and counted, the `OutboxDrain` thread is not started, and rows left in the outbox by an earlier run stay there until the flag is on again. Meant for factories with more than one center, where an entry must never arrive late.
-- With `HERMES_OFFLINE_QUEUE=1` (read at import; any other value is off) it does neither: weights are processed offline, the session carries on, and the LED stays red until it ends (idle is yellow while offline).
+- With `HERMES_OFFLINE_QUEUE=1` (read at startup; any other value is off) it does neither: weights are processed offline, the session carries on, and the LED stays red until it ends (idle is yellow while offline).
 - If the package completes while offline, it is queued in the outbox and a `WEIGHMENT_QUEUED` event is logged; the drain delivers it once Wi-Fi is back.
 - With the flag on, if the upload fails in a way the cloud may accept later (network error, timeout, 5xx, 408, 429, 401/403, 404, after the in-call retries), `src/core/outbox.py` stores plate, weight, up to 3 JPEGs, `created_at`, `attempts` and the `Idempotency-Key` in SQLite (`upload_outbox`, `upload_outbox_images` in `data/hermes.db`). The key is minted once per weighment, before the first attempt.
 - The `OutboxDrain` thread (started and supervised by `main.py`) replays rows oldest first, one at a time, every 30 s and as soon as the watchdog reports Wi-Fi back. It stops the pass at the first failure and deletes a row on 200 or 201. janus dedupes on (center, key), so a replay is safe. The LED is cyan while rows wait. A cycle is skipped while the watchdog reports offline (the POST would only burn a timeout).
@@ -68,7 +68,7 @@ Each Argus call yields a plate or a status code: `SUCCESS`, `NO_PLATE_DETECTED`,
 | `ScaleUART` | `ScaleUARTReader.start()` | Read serial, parse weights, drive the stability machine. Reopens the port every 5 s after a loss. |
 | `FallbackWebServer` | `start_web_server()` | Flask console, `:8080` |
 | `WiFiWatchdog` | `start_wifi_watchdog()` | Connectivity checks every 1 s |
-| `ANPRLoop_<id>` | session start | Capture ANPR frames every 1 s, dispatch to the Argus worker pool (2 workers, max 2 in flight) |
+| `ANPRLoop_<id>` | weight stabilized | Capture ANPR frames at 0 s, 1 s, ... 5 s, queue them on the Argus worker pool (2 workers) |
 | `FleetCapture_<id>` | mid-stability or stable | Capture all cameras and compress |
 | `CloudUpload_<id>` | session finalized | Upload one entry |
 | `CaptiveHTTP`, `CaptiveDNS` | hotspot start | Captive portal, only while the hotspot is up |

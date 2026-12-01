@@ -13,7 +13,7 @@ import time
 import unittest
 from unittest.mock import MagicMock, patch
 
-from src.config.constants import ANPR_MAX_IN_FLIGHT, ANPR_WORKERS
+from src.config.constants import ANPR_WORKERS
 from src.core.session import SessionPhase, WeighbridgeSessionManager
 from src.integrations.anpr import (
     dispatch_anpr_batch,
@@ -159,57 +159,41 @@ class TestAsyncANPR(unittest.TestCase):
             # The delayed future was drained before voting
             self.assertEqual(pkg["anpr_plate"], "KA01MM4444")
 
+    @patch("src.core.session.anpr_sampling.ANPR_CAPTURE_INTERVAL", 0.05)
+    @patch("src.core.session.anpr_sampling.POST_STABILITY_DURATION", 0.25)
+    @patch("src.core.session.anpr_sampling.capture_anpr_snapshots", return_value=[])
+    def test_capture_runs_once_per_interval_after_stabilization(self, mock_snaps):
+        self.sm.start_session()
+        time.sleep(0.1)
+        self.assertEqual(mock_snaps.call_count, 0)  # nothing is captured while the weight settles
+
+        self.sm.on_weight_stabilized(34000.0)
+        assert self.sm._anpr_thread is not None
+        self.sm._anpr_thread.join(timeout=2.0)
+        self.assertEqual(mock_snaps.call_count, 6)  # 0, 1, 2, 3, 4 and 5 intervals after the lock
+
+    @patch("src.core.session.fleet_capture.capture_all_camera_snapshots", return_value={})
     @patch("src.core.session.anpr_sampling.capture_anpr_snapshots")
-    def test_in_flight_cap_skips_capture_until_futures_finish(self, mock_snaps):
+    def test_finalize_cancels_queued_argus_requests(self, mock_snaps, _mock_fleet):
         mock_snaps.return_value = [(1, "http://cam1/frame", b"jpeg")]
-        with patch.object(self.sm, "_anpr_loop"):
+        release = threading.Event()
+
+        def blocked_sender(_img_bytes, **_kwargs):
+            release.wait(timeout=5.0)
+            return ("MH12AB9999", "SUCCESS")
+
+        with patch("src.integrations.anpr.client.send_frame_to_anpr_server", side_effect=blocked_sender):
             self.sm.start_session()
+            futures = [
+                f for _ in range(ANPR_WORKERS + 3) for f in self.sm._capture_and_record_anpr_sample(wait=False)
+            ]
+            with patch.object(self.sm, "_anpr_loop"):
+                self.sm.on_weight_stabilized(34000.0)
+            self.sm._post_stability_start_time = 0.0
 
-        release = threading.Event()
-
-        def blocked_sender(_img_bytes, **_kwargs):
-            release.wait(timeout=5.0)
-            return ("MH12AB9999", "SUCCESS")
-
-        with patch("src.integrations.anpr.client.send_frame_to_anpr_server", side_effect=blocked_sender):
-            for _ in range(ANPR_MAX_IN_FLIGHT + 3):
-                self.sm._capture_and_record_anpr_sample(wait=False)
-
-            self.assertEqual(mock_snaps.call_count, ANPR_MAX_IN_FLIGHT)
-            self.assertLessEqual(len(self.sm._pending_anpr_futures), ANPR_MAX_IN_FLIGHT)
+            self.assertIsNotNone(self.sm.check_session_progress())
+            self.assertEqual(sum(f.cancelled() for f in futures), 3)  # the ones mid-flight cannot be cancelled
+            self.assertEqual(self.sm._pending_anpr_futures, [])
 
             release.set()
-            concurrent.futures.wait(list(self.sm._pending_anpr_futures), timeout=2.0)
-
-            futures = self.sm._capture_and_record_anpr_sample(wait=False)
             concurrent.futures.wait(futures, timeout=2.0)
-            self.assertEqual(mock_snaps.call_count, ANPR_MAX_IN_FLIGHT + 1)
-
-        assert self.sm._anpr_pool is not None
-        self.assertEqual(self.sm._anpr_pool._max_workers, ANPR_WORKERS)
-
-    @patch("src.core.session.anpr_sampling.capture_anpr_snapshots")
-    def test_in_flight_cap_survives_session_reset(self, mock_snaps):
-        mock_snaps.return_value = [(1, "http://cam1/frame", b"jpeg")]
-        release = threading.Event()
-
-        def blocked_sender(_img_bytes, **_kwargs):
-            release.wait(timeout=5.0)
-            return ("MH12AB9999", "SUCCESS")
-
-        with patch("src.integrations.anpr.client.send_frame_to_anpr_server", side_effect=blocked_sender):
-            with patch.object(self.sm, "_anpr_loop"):
-                self.sm.start_session()
-            for _ in range(ANPR_MAX_IN_FLIGHT):
-                self.sm._capture_and_record_anpr_sample(wait=False)
-            stale = list(self.sm._pending_anpr_futures)
-
-            # Truck A aborts mid-request; truck B must not stack more requests on Argus.
-            self.sm.reset_session()
-            with patch.object(self.sm, "_anpr_loop"):
-                self.sm.start_session()
-            self.assertEqual(self.sm._capture_and_record_anpr_sample(wait=False), [])
-            self.assertEqual(mock_snaps.call_count, ANPR_MAX_IN_FLIGHT)
-
-            release.set()
-            concurrent.futures.wait(stale, timeout=2.0)

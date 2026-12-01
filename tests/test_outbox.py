@@ -40,7 +40,7 @@ def _fresh_telemetry() -> None:
 
 @pytest.fixture(autouse=True)
 def _queue_enabled(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr("src.core.stability.OFFLINE_QUEUE_ENABLED", True)
+    monkeypatch.setattr("src.config.config.offline_queue_enabled", True)
 
 
 @pytest.fixture
@@ -64,7 +64,7 @@ def cloud(monkeypatch: pytest.MonkeyPatch) -> Generator[tuple[list[tuple[int, by
 
     server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
     threading.Thread(target=server.serve_forever, daemon=True).start()
-    monkeypatch.setattr("src.integrations.gluvok.client.GLUVOK_BASE_URL", f"http://127.0.0.1:{server.server_address[1]}")
+    monkeypatch.setattr("src.config.config.gluvok_base_url", f"http://127.0.0.1:{server.server_address[1]}")
     monkeypatch.setattr(ConfigManager, "device_key", "test-device-key")
     monkeypatch.setattr(ConfigManager, "device_id", "test-device")
     yield script, seen

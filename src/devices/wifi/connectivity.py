@@ -4,14 +4,14 @@ from __future__ import annotations
 import socket
 from urllib.parse import urlparse
 
-from src.config import constants
+from src.config import config
 
 CHECK_TARGETS = (("1.1.1.1", 53), ("8.8.8.8", 53))
 
 
 def _check_targets() -> tuple[tuple[str, int], ...]:
     try:
-        parsed = urlparse(constants.GLUVOK_BASE_URL)
+        parsed = urlparse(config.gluvok_base_url)
         if parsed.hostname:
             port = parsed.port or (443 if parsed.scheme == "https" else 80)
             return ((parsed.hostname, port), *CHECK_TARGETS)

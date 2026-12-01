@@ -7,7 +7,7 @@
 The scale, cameras, Argus and the Gluvok cloud are replaced by one local HTTP server and a weight
 feeder. Everything between them is the real code: UART packet parser, stability machine, session,
 upload client, outbox and LED controller. Each scenario runs in its own process, because
-HERMES_OFFLINE_QUEUE and GLUVOK_BASE_URL are read when Hermes is imported.
+HERMES_OFFLINE_QUEUE and GLUVOK_BASE_URL are read once, when the config is built.
 """
 from __future__ import annotations
 
@@ -160,6 +160,7 @@ def _run(name: str, realtime: bool) -> bool:
     if not realtime:
         client_config.STABILITY_DURATION = 1.0
         manager.POST_STABILITY_DURATION = 0.5
+        anpr_sampling.POST_STABILITY_DURATION = 0.5
         anpr_sampling.ANPR_CAPTURE_INTERVAL = 0.2
         constants.LED_CLOUD_SUCCESS_DURATION = 1.0
         drain.OUTBOX_DRAIN_INTERVAL_S = 0.5

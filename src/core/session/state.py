@@ -11,8 +11,8 @@ import requests
 
 class SessionPhase(Enum):
     PHASE_IDLE = 0
-    PHASE_STABILIZING = 1          # Weight active, 1s Multi-ANPR OCR running
-    PHASE_POST_STABILITY = 2       # Weight stable, Full fleet cameras captured, +5s timer running
+    PHASE_STABILIZING = 1          # Weight active, waiting for it to settle
+    PHASE_POST_STABILITY = 2       # Weight stable, fleet captured, 1s ANPR OCR + 5s timer running
     PHASE_COMPLETED = 3            # Session finished & transmitted, awaiting weight return to 0
 
 

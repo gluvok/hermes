@@ -6,13 +6,11 @@ from src.integrations.anpr import (
     send_frame_to_anpr_server,
 )
 from src.integrations.gluvok import (
-    GLUVOK_BASE_URL,
     post_to_cloud,
     transmit_entry_multipart,
 )
 
 __all__ = [
-    "GLUVOK_BASE_URL",
     "dispatch_anpr_batch",
     "get_highest_frequency_plate",
     "post_to_cloud",

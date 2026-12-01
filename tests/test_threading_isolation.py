@@ -91,7 +91,6 @@ class TestThreadingIsolation(unittest.TestCase):
                         _ = cm.weight_threshold
                         _ = cm.serial_baudrate
                         _ = cm.auxiliary_camera_urls
-                        _ = cm._build_data_dict()
                         time.sleep(0.001)
                 except (OSError, json.JSONDecodeError, ValueError, KeyError, RuntimeError) as e:
                     errors.append(e)

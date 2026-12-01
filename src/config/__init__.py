@@ -1,45 +1,11 @@
 """src.config — Centralized system configuration and constants."""
 from __future__ import annotations
 
-from src.config.constants import (
-    ANPR_CAPTURE_INTERVAL,
-    ANPR_MAX_IN_FLIGHT,
-    ANPR_SERVER_TIMEOUT,
-    ANPR_WORKERS,
-    CAMERA_TIMEOUT,
-    CLOUD_POST_TIMEOUT,
-    DEFAULT_DB_PATH,
-    DEFAULT_SERIAL_PORT,
-    GLUVOK_BASE_URL,
-    INTER_CHAR_TIMEOUT_S,
-    MAX_BUFFER_LEN,
-    MAX_PARALLEL_CAMERA_WORKERS,
-    POST_STABILITY_DURATION,
-    SCALE_TIMEOUT,
-    STABILITY_DURATION,
-    STABILITY_TOLERANCE,
-)
 from src.config.manager import ConfigManager
 
 config = ConfigManager()
 
 __all__ = [
-    "ANPR_CAPTURE_INTERVAL",
-    "ANPR_MAX_IN_FLIGHT",
-    "ANPR_SERVER_TIMEOUT",
-    "ANPR_WORKERS",
-    "CAMERA_TIMEOUT",
-    "CLOUD_POST_TIMEOUT",
-    "DEFAULT_DB_PATH",
-    "DEFAULT_SERIAL_PORT",
-    "GLUVOK_BASE_URL",
-    "INTER_CHAR_TIMEOUT_S",
-    "MAX_BUFFER_LEN",
-    "MAX_PARALLEL_CAMERA_WORKERS",
-    "POST_STABILITY_DURATION",
-    "SCALE_TIMEOUT",
-    "STABILITY_DURATION",
-    "STABILITY_TOLERANCE",
     "ConfigManager",
     "config",
 ]

@@ -11,7 +11,8 @@ import requests
 from PIL import Image
 
 from src.config import ConfigManager, config
-from src.config.constants import CLOUD_MAX_BODY_BYTES, GLUVOK_BASE_URL, _gluvok_base_url
+from src.config.constants import CLOUD_MAX_BODY_BYTES
+from src.config.manager import _gluvok_base_url
 from src.core.telemetry import get_error_counts, get_system_events, reset_state
 from src.integrations.gluvok import post_to_cloud, transmit_entry_multipart
 from src.integrations.gluvok.client import _RETRY
@@ -46,7 +47,7 @@ class TestCloudPost(unittest.TestCase):
         call_kwargs = mock_post.call_args.kwargs
 
         # 1. Verify janus ingest URL, x-api-key header and a UUIDv7 Idempotency-Key; no Basic auth
-        self.assertEqual(mock_post.call_args.args[0], f"{GLUVOK_BASE_URL}/api/entries/automatic")
+        self.assertEqual(mock_post.call_args.args[0], f"{config.gluvok_base_url}/api/entries/automatic")
         headers = call_kwargs["headers"]
         self.assertEqual(headers["x-api-key"], str(config.device_key))
         self.assertEqual(uuid.UUID(headers["Idempotency-Key"]).version, 7)
@@ -307,7 +308,7 @@ class TestCloudPost(unittest.TestCase):
 
         port_a = self._serve(redirect)
 
-        with patch("src.integrations.gluvok.client.GLUVOK_BASE_URL", f"http://127.0.0.1:{port_a}"):
+        with patch("src.config.config.gluvok_base_url", f"http://127.0.0.1:{port_a}"):
             result = transmit_entry_multipart("MH12AB1234", 100.0)
 
         self.assertEqual(seen, [])
@@ -316,7 +317,7 @@ class TestCloudPost(unittest.TestCase):
     def test_transmit_retries_503_with_same_idempotency_key(self):
         url, seen = self._serve_script([(503, {}, b"down"), (201, {}, b'{"data":{"id":7}}')])
 
-        with patch("src.integrations.gluvok.client.GLUVOK_BASE_URL", url):
+        with patch("src.config.config.gluvok_base_url", url):
             result = transmit_entry_multipart("MH12AB1234", 100.0)
 
         self.assertTrue(result[0])
@@ -330,7 +331,7 @@ class TestCloudPost(unittest.TestCase):
         retries: list[int] = []
 
         with (
-            patch("src.integrations.gluvok.client.GLUVOK_BASE_URL", url),
+            patch("src.config.config.gluvok_base_url", url),
             patch("urllib3.util.retry.time.sleep"),
         ):
             result = transmit_entry_multipart("MH12AB1234", 100.0, on_retry=lambda: retries.append(1))
@@ -344,7 +345,7 @@ class TestCloudPost(unittest.TestCase):
             [(429, {"Retry-After": "0"}, b"slow down"), (201, {}, b'{"data":{"id":8}}')]
         )
 
-        with patch("src.integrations.gluvok.client.GLUVOK_BASE_URL", url):
+        with patch("src.config.config.gluvok_base_url", url):
             result = transmit_entry_multipart("MH12AB1234", 100.0)
 
         self.assertTrue(result[0])
@@ -365,7 +366,7 @@ class TestCloudPost(unittest.TestCase):
     def test_transmit_does_not_retry_400(self):
         url, seen = self._serve_script([(400, {}, b"bad weight")])
 
-        with patch("src.integrations.gluvok.client.GLUVOK_BASE_URL", url):
+        with patch("src.config.config.gluvok_base_url", url):
             result = transmit_entry_multipart("MH12AB1234", 100.0)
 
         self.assertFalse(result[0])

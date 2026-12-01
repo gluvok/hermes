@@ -22,7 +22,7 @@ class TestFlaskDiagnosticsApp(unittest.TestCase):
         from src.config.store import get_config_db_path
         with sqlite3.connect(get_config_db_path()) as conn:
             conn.execute("DELETE FROM runtime_config;")
-        config.load_settings()
+        config.runtime.reload()
         self.app = create_app({"TESTING": True})
         self.client = self.app.test_client()
 
@@ -43,7 +43,7 @@ class TestFlaskDiagnosticsApp(unittest.TestCase):
         from src.config.store import get_config_db_path
         with sqlite3.connect(get_config_db_path()) as conn:
             conn.execute("DELETE FROM runtime_config;")
-        config.load_settings()
+        config.runtime.reload()
 
     def test_get_index_html(self):
         res = self.client.get("/")
