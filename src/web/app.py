@@ -3,6 +3,7 @@ from __future__ import annotations
 import os
 from typing import Any
 
+from decouple import config as env
 from flask import Flask, jsonify, render_template, request
 
 from src.web.blueprints import api_bp, views_bp
@@ -18,7 +19,7 @@ def create_app(test_config: dict[str, Any] | None = None) -> Flask:
     )
 
     app.config.from_mapping(
-        SECRET_KEY=os.getenv("FLASK_SECRET_KEY", "hermes-insecure-secret-key"),
+        SECRET_KEY=env("FLASK_SECRET_KEY", default="hermes-insecure-secret-key"),
         JSON_SORT_KEYS=False,
     )
 

@@ -2,10 +2,11 @@
 from __future__ import annotations
 
 import argparse
-import os
 import signal
 import sys
 import time
+
+from decouple import config as env
 
 from src.devices.wifi import (
     DEFAULT_HOTSPOT_SSID,
@@ -45,7 +46,7 @@ def main() -> None:
 
     signal.signal(signal.SIGINT, _shutdown)
     signal.signal(signal.SIGTERM, _shutdown)
-    ssid, pwd = args.ssid or DEFAULT_HOTSPOT_SSID, args.password or os.getenv("HERMES_HOTSPOT_PASS", "")
+    ssid, pwd = args.ssid or DEFAULT_HOTSPOT_SSID, args.password or env("HERMES_HOTSPOT_PASS", default="")
 
     if args.hotspot or not is_network_connected():
         print(f"[WiFi Setup] Initiating emergency hotspot '{ssid}'...")

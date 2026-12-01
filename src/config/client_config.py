@@ -1,7 +1,7 @@
 """client_config.py — Bespoke client deployment configuration."""
 from __future__ import annotations
 
-# Cloud credentials: no committed defaults; supplied by data/client.lic (#33)
+# Cloud credentials: no committed defaults; DEVICE_KEY comes from the environment/.env, else data/client.lic (#33)
 DEVICE_ID: str | int = ""
 DEVICE_KEY: str = ""
 CENTER_ID: int = 1

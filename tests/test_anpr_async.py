@@ -50,7 +50,7 @@ class TestAsyncANPR(unittest.TestCase):
         self.assertEqual(len(futures), 2)
         self.assertEqual(pool.submit.call_count, 2)
 
-    @patch("src.core.session.capture_anpr_snapshots", return_value=[])
+    @patch("src.core.session.anpr_sampling.capture_anpr_snapshots", return_value=[])
     def test_stale_session_rejection(self, _mock_snaps):
         self.sm.start_session()
         truck1_session_id = self.sm.session_id
@@ -86,7 +86,7 @@ class TestAsyncANPR(unittest.TestCase):
         # Verify the late plate did not pollute Truck 2's session
         self.assertEqual(self.sm._anpr_plates, [])
 
-    @patch("src.core.session.capture_anpr_snapshots")
+    @patch("src.core.session.anpr_sampling.capture_anpr_snapshots")
     def test_anpr_loop_non_blocking_on_server_latency(self, mock_snaps):
         mock_snaps.return_value = [(1, "http://cam1/frame", b"heavy_jpeg_frame")]
         self.sm.start_session()
@@ -103,7 +103,7 @@ class TestAsyncANPR(unittest.TestCase):
             return ("MH12AB9999", "SUCCESS")
 
         start = time.time()
-        with patch("src.integrations.anpr.send_frame_to_anpr_server", side_effect=slow_sender):
+        with patch("src.integrations.anpr.client.send_frame_to_anpr_server", side_effect=slow_sender):
             futures = self.sm._capture_and_record_anpr_sample(wait=False)
             elapsed = time.time() - start
             # Wait inside the patch: without a GIL the worker may run after the with-block exits (3.14t)
@@ -123,7 +123,7 @@ class TestAsyncANPR(unittest.TestCase):
         def crashing_sender(_img_bytes, **_kwargs):
             raise ConnectionResetError("Argus server crashed")
 
-        with patch("src.integrations.anpr.send_frame_to_anpr_server", side_effect=crashing_sender):
+        with patch("src.integrations.anpr.client.send_frame_to_anpr_server", side_effect=crashing_sender):
             plate, status = send_and_record_anpr_frame(
                 session_id="SESS_ERR_TEST",
                 cam_idx=1,
@@ -136,8 +136,8 @@ class TestAsyncANPR(unittest.TestCase):
         self.assertEqual(len(recorded_events), 1)
         self.assertEqual(recorded_events[0], ("SESS_ERR_TEST", 1, None, "ANPR_WORKER_ERROR"))
 
-    @patch("src.core.session.capture_all_camera_snapshots", return_value={"anpr_1": b"frame"})
-    @patch("src.core.session.capture_anpr_snapshots")
+    @patch("src.core.session.fleet_capture.capture_all_camera_snapshots", return_value={"anpr_1": b"frame"})
+    @patch("src.core.session.anpr_sampling.capture_anpr_snapshots")
     def test_finalize_package_drains_pending_futures(self, mock_snaps, _mock_fleet):
         mock_snaps.return_value = [(1, "http://cam1/frame", b"delayed_jpeg")]
         self.sm.start_session()
@@ -146,7 +146,7 @@ class TestAsyncANPR(unittest.TestCase):
             time.sleep(0.05)
             return ("KA01MM4444", "SUCCESS")
 
-        with patch("src.integrations.anpr.send_frame_to_anpr_server", side_effect=slightly_delayed_sender):
+        with patch("src.integrations.anpr.client.send_frame_to_anpr_server", side_effect=slightly_delayed_sender):
             self.sm._capture_and_record_anpr_sample(wait=False)
 
             # Trigger stabilization and fast-forward timer
@@ -159,7 +159,7 @@ class TestAsyncANPR(unittest.TestCase):
             # The delayed future was drained before voting
             self.assertEqual(pkg["anpr_plate"], "KA01MM4444")
 
-    @patch("src.core.session.capture_anpr_snapshots")
+    @patch("src.core.session.anpr_sampling.capture_anpr_snapshots")
     def test_in_flight_cap_skips_capture_until_futures_finish(self, mock_snaps):
         mock_snaps.return_value = [(1, "http://cam1/frame", b"jpeg")]
         with patch.object(self.sm, "_anpr_loop"):
@@ -171,7 +171,7 @@ class TestAsyncANPR(unittest.TestCase):
             release.wait(timeout=5.0)
             return ("MH12AB9999", "SUCCESS")
 
-        with patch("src.integrations.anpr.send_frame_to_anpr_server", side_effect=blocked_sender):
+        with patch("src.integrations.anpr.client.send_frame_to_anpr_server", side_effect=blocked_sender):
             for _ in range(ANPR_MAX_IN_FLIGHT + 3):
                 self.sm._capture_and_record_anpr_sample(wait=False)
 
@@ -188,7 +188,7 @@ class TestAsyncANPR(unittest.TestCase):
         assert self.sm._anpr_pool is not None
         self.assertEqual(self.sm._anpr_pool._max_workers, ANPR_WORKERS)
 
-    @patch("src.core.session.capture_anpr_snapshots")
+    @patch("src.core.session.anpr_sampling.capture_anpr_snapshots")
     def test_in_flight_cap_survives_session_reset(self, mock_snaps):
         mock_snaps.return_value = [(1, "http://cam1/frame", b"jpeg")]
         release = threading.Event()
@@ -197,7 +197,7 @@ class TestAsyncANPR(unittest.TestCase):
             release.wait(timeout=5.0)
             return ("MH12AB9999", "SUCCESS")
 
-        with patch("src.integrations.anpr.send_frame_to_anpr_server", side_effect=blocked_sender):
+        with patch("src.integrations.anpr.client.send_frame_to_anpr_server", side_effect=blocked_sender):
             with patch.object(self.sm, "_anpr_loop"):
                 self.sm.start_session()
             for _ in range(ANPR_MAX_IN_FLIGHT):

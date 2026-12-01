@@ -15,10 +15,10 @@ class TestAnprVehicleCrop(unittest.TestCase):
     def setUp(self):
         self.sm = WeighbridgeSessionManager()
         self.anpr_snaps_patcher = patch(
-            "src.core.session.capture_anpr_snapshots", return_value=[]
+            "src.core.session.anpr_sampling.capture_anpr_snapshots", return_value=[]
         )
         self.fleet_snaps_patcher = patch(
-            "src.core.session.capture_all_camera_snapshots",
+            "src.core.session.fleet_capture.capture_all_camera_snapshots",
             return_value={
                 "anpr_1": b"uncropped_fleet_anpr_1",
                 "aux_1": b"uncropped_fleet_aux_1",
@@ -32,6 +32,14 @@ class TestAnprVehicleCrop(unittest.TestCase):
         self.anpr_snaps_patcher.stop()
         self.fleet_snaps_patcher.stop()
         self.sm.reset_session()
+
+    def _stabilize(self, weight: float) -> None:
+        self.sm.on_weight_stabilized(weight)
+        self.sm._post_stability_start_time = 0.0
+        # The background fleet capture must finish before a test patches compress_image_bytes.
+        thread = self.sm._fleet_snapshot_thread
+        assert thread is not None
+        thread.join(timeout=2.0)
 
     def test_plate_matching_selects_latest_matching_candidate_and_crops(self):
         self.sm.start_session()
@@ -53,16 +61,15 @@ class TestAnprVehicleCrop(unittest.TestCase):
             sid, 1, "OTHER9999", "SUCCESS", (30, 30, 300, 300), b"frame_other_plate"
         )
 
-        self.sm.on_weight_stabilized(35000.0)
-        self.sm._post_stability_start_time = 0.0
+        self._stabilize(35000.0)
 
         with (
             patch(
-                "src.core.session.crop_image_bytes",
+                "src.core.session.packaging.crop_image_bytes",
                 side_effect=lambda data, box: b"cropped:" + data + f":{box}".encode(),
             ) as mock_crop,
             patch(
-                "src.core.session.compress_image_bytes",
+                "src.core.session.packaging.compress_image_bytes",
                 side_effect=lambda data: b"compressed:" + data if data else None,
             ),
         ):
@@ -93,16 +100,15 @@ class TestAnprVehicleCrop(unittest.TestCase):
             sid, 1, None, "NO_PLATE_DETECTED", (15, 15, 150, 150), b"frame_2"
         )
 
-        self.sm.on_weight_stabilized(28000.0)
-        self.sm._post_stability_start_time = 0.0
+        self._stabilize(28000.0)
 
         with (
             patch(
-                "src.core.session.crop_image_bytes",
+                "src.core.session.packaging.crop_image_bytes",
                 side_effect=lambda data, box: b"cropped:" + data,
             ) as mock_crop,
             patch(
-                "src.core.session.compress_image_bytes",
+                "src.core.session.packaging.compress_image_bytes",
                 side_effect=lambda data: data,
             ),
         ):
@@ -114,28 +120,22 @@ class TestAnprVehicleCrop(unittest.TestCase):
         mock_crop.assert_called_once_with(b"frame_2", (15, 15, 150, 150))
         self.assertEqual(pkg["camera_snapshots"]["anpr_1"], b"cropped:frame_2")
 
-    def test_falls_back_to_uncropped_fleet_snapshot_when_box_missing_or_invalid(self):
+    def test_falls_back_to_uncropped_fleet_snapshot_when_box_missing(self):
         self.sm.start_session()
         sid = self.sm.session_id
         assert sid is not None
 
-        # None box and degenerate zero-area box should be ignored
+        # A frame without a box is ignored (degenerate boxes never get past _parse_vehicle_box)
         self.assertTrue(
             self.sm.record_anpr_detection(
                 sid, 1, "DL01AA1111", "SUCCESS", None, b"frame_no_box"
             )
         )
-        self.assertTrue(
-            self.sm.record_anpr_detection(
-                sid, 1, "DL01AA1111", "SUCCESS", (10, 10, 10, 20), b"frame_zero_w"
-            )
-        )
         self.assertEqual(self.sm._anpr_box_candidates, {})
 
-        self.sm.on_weight_stabilized(31000.0)
-        self.sm._post_stability_start_time = 0.0
+        self._stabilize(31000.0)
 
-        with patch("src.core.session.crop_image_bytes") as mock_crop:
+        with patch("src.core.session.packaging.crop_image_bytes") as mock_crop:
             pkg = self.sm.check_session_progress()
 
         self.assertIsNotNone(pkg)
@@ -194,11 +194,11 @@ class TestAnprVehicleCrop(unittest.TestCase):
         mock_future = MagicMock()
         with (
             patch(
-                "src.core.session.capture_anpr_snapshots",
+                "src.core.session.anpr_sampling.capture_anpr_snapshots",
                 return_value=[(1, "http://cam1", b"img1")],
             ),
             patch(
-                "src.core.session.dispatch_anpr_batch",
+                "src.core.session.anpr_sampling.dispatch_anpr_batch",
                 return_value=[mock_future],
             ) as mock_dispatch,
         ):

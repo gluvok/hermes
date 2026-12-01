@@ -38,6 +38,11 @@ def _fresh_telemetry() -> None:
     reset_telemetry()
 
 
+@pytest.fixture(autouse=True)
+def _queue_enabled(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("src.core.stability.OFFLINE_QUEUE_ENABLED", True)
+
+
 @pytest.fixture
 def cloud(monkeypatch: pytest.MonkeyPatch) -> Generator[tuple[list[tuple[int, bytes]], list[str | None]]]:
     """Local janus stand-in. Yields (script, seen): scripted (status, body) replies, Idempotency-Keys received."""
@@ -59,7 +64,7 @@ def cloud(monkeypatch: pytest.MonkeyPatch) -> Generator[tuple[list[tuple[int, by
 
     server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
     threading.Thread(target=server.serve_forever, daemon=True).start()
-    monkeypatch.setattr("src.integrations.gluvok.GLUVOK_BASE_URL", f"http://127.0.0.1:{server.server_address[1]}")
+    monkeypatch.setattr("src.integrations.gluvok.client.GLUVOK_BASE_URL", f"http://127.0.0.1:{server.server_address[1]}")
     monkeypatch.setattr(ConfigManager, "device_key", "test-device-key")
     monkeypatch.setattr(ConfigManager, "device_id", "test-device")
     yield script, seen
@@ -95,7 +100,7 @@ def test_drain_delivers_with_the_same_key_and_deletes_the_row(cloud):
     assert uuid.UUID(seen[0] or "").version == 7
     assert outbox.next_row() is None
     assert get_outbox_pending() == 0
-    with sqlite3.connect(outbox.get_config_db_path()) as conn:
+    with sqlite3.connect(outbox.store.get_config_db_path()) as conn:
         assert conn.execute("SELECT COUNT(*) FROM upload_outbox_images").fetchone()[0] == 0
 
 
@@ -189,7 +194,7 @@ def test_401_keeps_the_row_and_flags_a_sustained_auth_failure(cloud):
 
 
 def test_full_outbox_refuses_loudly_instead_of_dropping_silently(monkeypatch: pytest.MonkeyPatch):
-    monkeypatch.setattr(outbox, "OUTBOX_MAX_ROWS", 1)
+    monkeypatch.setattr(outbox.store, "OUTBOX_MAX_ROWS", 1)
 
     assert outbox.enqueue("k1", "MH12AB1234", 1.0, [])
     assert not outbox.enqueue("k2", "MH12AB1234", 2.0, [])
@@ -215,6 +220,19 @@ def test_drain_thread_delivers_in_the_background_and_stops(cloud):
     assert not outbox.is_outbox_drain_running()
 
 
+def test_wake_delivers_without_waiting_for_the_interval(cloud):
+    outbox.start_outbox_drain()
+    time.sleep(0.2)  # let the first pass find the outbox empty and start its 30 s wait
+    outbox.enqueue(str(uuid.uuid7()), "MH12AB1234", 18540.5, [])
+
+    outbox.wake_outbox_drain()
+    deadline = time.monotonic() + 5.0
+    while outbox.next_row() is not None and time.monotonic() < deadline:
+        time.sleep(0.05)
+
+    assert outbox.next_row() is None
+
+
 def test_concurrent_enqueues_all_land():
     threads = [
         threading.Thread(
@@ -228,5 +246,5 @@ def test_concurrent_enqueues_all_land():
         t.join()
 
     assert get_outbox_pending() == 80
-    with sqlite3.connect(outbox.get_config_db_path()) as conn:
+    with sqlite3.connect(outbox.store.get_config_db_path()) as conn:
         assert conn.execute("SELECT COUNT(*) FROM upload_outbox").fetchone()[0] == 80

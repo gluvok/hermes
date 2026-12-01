@@ -29,8 +29,8 @@ class TestThreadingIsolation(unittest.TestCase):
                 thread.join(timeout=2.0)
 
 
-    @patch("src.core.session.capture_anpr_snapshots", return_value=[])
-    @patch("src.core.session.capture_all_camera_snapshots")
+    @patch("src.core.session.anpr_sampling.capture_anpr_snapshots", return_value=[])
+    @patch("src.core.session.fleet_capture.capture_all_camera_snapshots")
     def test_on_weight_stabilized_is_non_blocking(self, mock_capture, _mock_anpr):
         sm = WeighbridgeSessionManager()
         aux_captured_event = threading.Event()

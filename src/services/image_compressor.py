@@ -2,8 +2,6 @@
 from __future__ import annotations
 
 import io
-import math
-from collections.abc import Sequence
 
 from PIL import Image, ImageOps
 
@@ -13,23 +11,6 @@ def _encode_jpeg(img: Image.Image, quality: int) -> bytes:
     out = io.BytesIO()
     img.save(out, "JPEG", quality=quality, optimize=True)
     return out.getvalue()
-
-
-def _parse_box(box: Sequence[int | float] | None) -> tuple[int, int, int, int] | None:
-    """Validate box as 4 finite numbers [x1, y1, x2, y2] and round to ints."""
-    if box is None or isinstance(box, (str, bytes, bytearray)) or not isinstance(box, Sequence):
-        return None
-    if len(box) != 4:
-        return None
-    coords: list[int] = []
-    for val in box:
-        if isinstance(val, bool) or not isinstance(val, (int, float)):
-            return None
-        fval = float(val)
-        if not math.isfinite(fval):
-            return None
-        coords.append(round(fval))
-    return coords[0], coords[1], coords[2], coords[3]
 
 
 def compress_image_bytes(
@@ -52,24 +33,21 @@ def compress_image_bytes(
 
 def crop_image_bytes(
     image_bytes: bytes | None,
-    box: Sequence[int | float] | None,
+    box: tuple[int, int, int, int],
     quality: int = 85,
 ) -> bytes | None:
-    """Crop image_bytes to [x1, y1, x2, y2] (clamped to bounds) and encode as JPEG.
+    """Crop image_bytes to (x1, y1, x2, y2) (clamped to bounds) and encode as JPEG.
 
-    Returns image_bytes unchanged when the box is missing, invalid or empty after clamping.
+    Returns image_bytes unchanged when the box is empty after clamping.
     Boxes are in raw pixel space, so EXIF orientation is deliberately not applied first.
     """
     if not image_bytes:
-        return image_bytes
-    parsed = _parse_box(box)
-    if parsed is None:
         return image_bytes
 
     try:
         with Image.open(io.BytesIO(image_bytes)) as img:
             w, h = img.size
-            x1, y1, x2, y2 = parsed
+            x1, y1, x2, y2 = box
             x1, x2 = max(0, min(w, x1)), max(0, min(w, x2))
             y1, y2 = max(0, min(h, y1)), max(0, min(h, y2))
             if x2 <= x1 or y2 <= y1:

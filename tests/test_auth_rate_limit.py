@@ -8,7 +8,7 @@ def _login(c, ip, pw):
 
 
 def test_failures_from_one_ip_do_not_block_another(monkeypatch):
-    monkeypatch.setattr("src.web.blueprints.api.time.sleep", lambda s: None)
+    monkeypatch.setattr("src.web.blueprints.api.login.time.sleep", lambda s: None)
     auth.reset_auth_state()
     c = create_app({"TESTING": True}).test_client()
     for _ in range(5):
@@ -18,7 +18,7 @@ def test_failures_from_one_ip_do_not_block_another(monkeypatch):
 
 
 def test_submitted_userid_never_reaches_status(monkeypatch):
-    monkeypatch.setattr("src.web.blueprints.api.time.sleep", lambda s: None)
+    monkeypatch.setattr("src.web.blueprints.api.login.time.sleep", lambda s: None)
     auth.reset_auth_state()
     c = create_app({"TESTING": True}).test_client()
     c.post("/api/login", json={"userid": "<b>x</b>", "password": "nope"})
@@ -26,7 +26,7 @@ def test_submitted_userid_never_reaches_status(monkeypatch):
 
 
 def test_failed_login_event_logs_client_ip(monkeypatch):
-    monkeypatch.setattr("src.web.blueprints.api.time.sleep", lambda s: None)
+    monkeypatch.setattr("src.web.blueprints.api.login.time.sleep", lambda s: None)
     auth.reset_auth_state()
     c = create_app({"TESTING": True}).test_client()
     _login(c, "10.0.0.66", "wrong")

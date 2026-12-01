@@ -1,17 +1,17 @@
 from __future__ import annotations
 
 import functools
-import os
 import secrets
 import threading
 import time
 from collections.abc import Callable
 from typing import Any
 
+from decouple import config as env
 from flask import jsonify, request
 
-SUPERADMIN_USER = os.getenv("SUPERADMIN_USER", "superadmin")
-SUPERADMIN_PASS = os.getenv("SUPERADMIN_PASS", "")
+SUPERADMIN_USER = env("SUPERADMIN_USER", default="superadmin")
+SUPERADMIN_PASS = env("SUPERADMIN_PASS", default="")
 SESSION_LIFETIME_SECONDS = 7200.0  # 2 hours
 RATE_LIMIT_WINDOW_SECONDS = 60.0
 MAX_FAILED_LOGIN_ATTEMPTS = 5
@@ -81,7 +81,7 @@ def record_failed_login(key: str = "") -> None:
 
 def require_runtime_secrets() -> None:
     """Refuse to start without the secrets that used to have committed defaults (#33)."""
-    missing = [n for n in ("SUPERADMIN_PASS", "HERMES_HOTSPOT_PASS") if not os.getenv(n)]
+    missing = [n for n in ("SUPERADMIN_PASS", "HERMES_HOTSPOT_PASS") if not env(n, default="")]
     if missing:
         raise SystemExit(f"Missing required environment: {', '.join(missing)} (see data/hermes.env)")
 

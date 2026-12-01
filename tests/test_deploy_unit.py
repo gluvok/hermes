@@ -157,6 +157,16 @@ def test_secrets_env_text_rejects_unsafe_values(monkeypatch: pytest.MonkeyPatch,
         secrets_env_text()
 
 
+def test_secrets_env_text_forwards_the_device_key_only_when_set(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("SUPERADMIN_PASS", "admin-pw")
+    monkeypatch.setenv("HERMES_HOTSPOT_PASS", "hotspot-pw")
+    monkeypatch.delenv("DEVICE_KEY", raising=False)
+    assert "DEVICE_KEY" not in secrets_env_text()
+
+    monkeypatch.setenv("DEVICE_KEY", "key-from-env")
+    assert 'DEVICE_KEY="key-from-env"\n' in secrets_env_text()
+
+
 def test_secrets_env_text_forwards_the_offline_queue_flag_only_when_set(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("SUPERADMIN_PASS", "admin-pw")
     monkeypatch.setenv("HERMES_HOTSPOT_PASS", "hotspot-pw")

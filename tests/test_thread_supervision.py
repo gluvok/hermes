@@ -87,7 +87,7 @@ class _FakeReader:
         self.starts += 1
 
 
-def _supervise(monkeypatch, reader_alive: bool, watchdog_running: bool):
+def _supervise(monkeypatch, reader_alive: bool, watchdog_running: bool, queue_enabled: bool = False):
     saved = {sig: signal.getsignal(sig) for sig in (signal.SIGINT, signal.SIGTERM)}
     try:
         import main  # module-level code installs SIGINT/SIGTERM handlers; undone below
@@ -100,8 +100,17 @@ def _supervise(monkeypatch, reader_alive: bool, watchdog_running: bool):
     monkeypatch.setattr(main, "get_uart_reader", lambda: reader)
     monkeypatch.setattr(main, "is_watchdog_running", lambda: watchdog_running)
     monkeypatch.setattr(main, "start_wifi_watchdog", lambda interval=1.0: restarts.append(interval) or True)
+    monkeypatch.setattr(main, "OFFLINE_QUEUE_ENABLED", queue_enabled)
+    monkeypatch.setattr(main, "is_outbox_drain_running", lambda: False)
+    monkeypatch.setattr(main, "start_outbox_drain", lambda: restarts.append("outbox"))
     main._supervise_threads()
     return reader, restarts
+
+
+@pytest.mark.parametrize(("queue_enabled", "restarted"), [(True, ["outbox"]), (False, [])])
+def test_outbox_drain_is_supervised_only_when_the_queue_is_on(monkeypatch, queue_enabled, restarted):
+    _reader, restarts = _supervise(monkeypatch, reader_alive=True, watchdog_running=True, queue_enabled=queue_enabled)
+    assert restarts == restarted
 
 
 def test_dead_reader_is_restarted(monkeypatch):

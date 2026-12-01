@@ -5,12 +5,12 @@ from unittest.mock import MagicMock, patch
 import requests
 
 from src.integrations.anpr import (
-    _parse_vehicle_box,
     dispatch_anpr_batch,
     get_highest_frequency_plate,
     send_and_record_anpr_frame,
     send_frame_to_anpr_server,
 )
+from src.integrations.anpr.parsing import _parse_vehicle_box
 
 
 class TestANPRClient(unittest.TestCase):
@@ -23,7 +23,7 @@ class TestANPRClient(unittest.TestCase):
         self.assertIsNone(plate_none)
         self.assertEqual(status_none, "EMPTY_IMAGE")
 
-    @patch("src.integrations.anpr.requests.post")
+    @patch("src.integrations.anpr.client.requests.post")
     def test_send_frame_argus_success(self, mock_post):
         mock_response = MagicMock()
         mock_response.status_code = 200
@@ -54,7 +54,7 @@ class TestANPRClient(unittest.TestCase):
         self.assertEqual(args[0], "http://127.0.0.1:8000/recognize")
         self.assertIn("file", kwargs["files"])
 
-    @patch("src.integrations.anpr.requests.post")
+    @patch("src.integrations.anpr.client.requests.post")
     def test_send_frame_argus_empty_results(self, mock_post):
         mock_response = MagicMock()
         mock_response.status_code = 200
@@ -71,7 +71,7 @@ class TestANPRClient(unittest.TestCase):
         self.assertIsNone(plate)
         self.assertEqual(status, "NO_PLATE_DETECTED")
 
-    @patch("src.integrations.anpr.requests.post")
+    @patch("src.integrations.anpr.client.requests.post")
     def test_send_frame_fallback_flat_json(self, mock_post):
         mock_response = MagicMock()
         mock_response.status_code = 200
@@ -85,7 +85,7 @@ class TestANPRClient(unittest.TestCase):
         self.assertEqual(plate, "MH12AB1234")
         self.assertEqual(status, "SUCCESS")
 
-    @patch("src.integrations.anpr.requests.post")
+    @patch("src.integrations.anpr.client.requests.post")
     def test_argus_response_is_logged(self, mock_post):
         mock_response = MagicMock()
         mock_response.status_code = 200
@@ -98,21 +98,21 @@ class TestANPRClient(unittest.TestCase):
             self.assertEqual(plate, "KA01AB9999")
             self.assertTrue(any("[ANPR] [Argus Response] Status 200" in msg for msg in cm.output))
 
-    @patch("src.integrations.anpr.requests.post")
+    @patch("src.integrations.anpr.client.requests.post")
     def test_send_frame_timeout(self, mock_post):
         mock_post.side_effect = requests.exceptions.Timeout("Read timeout")
         plate, status = send_frame_to_anpr_server(b"fake-bytes")
         self.assertIsNone(plate)
         self.assertEqual(status, "ANPR_TIMEOUT")
 
-    @patch("src.integrations.anpr.requests.post")
+    @patch("src.integrations.anpr.client.requests.post")
     def test_send_frame_connection_error(self, mock_post):
         mock_post.side_effect = requests.exceptions.ConnectionError("Connection refused")
         plate, status = send_frame_to_anpr_server(b"fake-bytes")
         self.assertIsNone(plate)
         self.assertEqual(status, "ANPR_CONNECTION_ERROR")
 
-    @patch("src.integrations.anpr.requests.post")
+    @patch("src.integrations.anpr.client.requests.post")
     def test_send_frame_argus_multi_vehicle_picks_first(self, mock_post):
         mock_response = MagicMock()
         mock_response.status_code = 200
@@ -146,7 +146,7 @@ class TestANPRClient(unittest.TestCase):
         self.assertEqual(plate, "RJ43GA2012")
         self.assertEqual(status, "SUCCESS")
 
-    @patch("src.integrations.anpr.requests.post")
+    @patch("src.integrations.anpr.client.requests.post")
     def test_send_frame_argus_multi_vehicle_different_plates_takes_first(self, mock_post):
         mock_response = MagicMock()
         mock_response.status_code = 200
@@ -175,7 +175,7 @@ class TestANPRClient(unittest.TestCase):
         self.assertEqual(plate, "RJ43GA2012")
         self.assertEqual(status, "SUCCESS")
 
-    @patch("src.integrations.anpr.requests.post")
+    @patch("src.integrations.anpr.client.requests.post")
     def test_send_frame_argus_first_plate_none_yields_no_plate(self, mock_post):
         mock_response = MagicMock()
         mock_response.status_code = 200
@@ -202,7 +202,7 @@ class TestANPRClient(unittest.TestCase):
         self.assertIsNone(plate)
         self.assertEqual(status, "NO_PLATE_DETECTED")
 
-    @patch("src.integrations.anpr.requests.post")
+    @patch("src.integrations.anpr.client.requests.post")
     def test_send_frame_argus_all_empty_plates(self, mock_post):
         mock_response = MagicMock()
         mock_response.status_code = 200
@@ -221,7 +221,7 @@ class TestANPRClient(unittest.TestCase):
         self.assertIsNone(plate)
         self.assertEqual(status, "NO_PLATE_DETECTED")
 
-    @patch("src.integrations.anpr.requests.post")
+    @patch("src.integrations.anpr.client.requests.post")
     def test_send_frame_non_json_200_returns_bad_response(self, mock_post):
         mock_response = MagicMock()
         mock_response.status_code = 200
@@ -272,7 +272,7 @@ class TestANPRClient(unittest.TestCase):
             with self.subTest(raw=raw):
                 self.assertIsNone(_parse_vehicle_box(raw))
 
-    @patch("src.integrations.anpr.requests.post")
+    @patch("src.integrations.anpr.client.requests.post")
     def test_send_frame_meta_out_argus_vehicle_box(self, mock_post):
         mock_response = MagicMock()
         mock_response.status_code = 200
@@ -294,7 +294,7 @@ class TestANPRClient(unittest.TestCase):
         self.assertEqual(status, "SUCCESS")
         self.assertEqual(meta["vehicle_box"], (10, 10, 50, 50))
 
-    @patch("src.integrations.anpr.requests.post")
+    @patch("src.integrations.anpr.client.requests.post")
     def test_send_frame_meta_out_no_plate_still_extracts_vehicle_box(self, mock_post):
         mock_response = MagicMock()
         mock_response.status_code = 200
@@ -314,7 +314,7 @@ class TestANPRClient(unittest.TestCase):
         self.assertEqual(status, "NO_PLATE_DETECTED")
         self.assertEqual(meta["vehicle_box"], (12, 21, 100, 201))
 
-    @patch("src.integrations.anpr.requests.post")
+    @patch("src.integrations.anpr.client.requests.post")
     def test_send_frame_meta_out_flat_json_and_missing_or_error(self, mock_post):
         mock_response = MagicMock()
         mock_response.status_code = 200
@@ -336,7 +336,7 @@ class TestANPRClient(unittest.TestCase):
         self.assertEqual(status_empty, "EMPTY_IMAGE")
         self.assertIsNone(meta_empty["vehicle_box"])
 
-    @patch("src.integrations.anpr.requests.post")
+    @patch("src.integrations.anpr.client.requests.post")
     def test_send_and_record_anpr_frame_with_box_callback(self, mock_post):
         mock_response = MagicMock()
         mock_response.status_code = 200
@@ -366,7 +366,7 @@ class TestANPRClient(unittest.TestCase):
             box_calls, [("SESS_1", 2, "RJ09GA0165", "SUCCESS", (10, 10, 50, 50), img)]
         )
 
-    @patch("src.integrations.anpr.requests.post")
+    @patch("src.integrations.anpr.client.requests.post")
     def test_dispatch_anpr_batch_invokes_box_callback(self, mock_post):
         mock_response = MagicMock()
         mock_response.status_code = 200

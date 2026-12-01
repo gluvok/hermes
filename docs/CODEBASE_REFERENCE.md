@@ -1,6 +1,6 @@
 # Hermes Codebase Reference
 
-Module-by-module map of the code. For behavior and data flow, read [ARCHITECTURE.md](ARCHITECTURE.md) first.
+Module-by-module map of the code. For behavior and data flow, read [ARCHITECTURE.md](ARCHITECTURE.md) first. Each package under `src/` also has a short `README.md`.
 
 ## Layout
 
@@ -8,11 +8,11 @@ Module-by-module map of the code. For behavior and data flow, read [ARCHITECTURE
 main.py                 Entry point: setup(), loop(), thread supervision, shutdown
 wifi_setup.py           Standalone CLI: --scan, --connect, --hotspot
 run.sh                  Launcher: bin/hermes if built, else uv run, else python3
-scripts/                build.py (Nuitka), deploy.py, keygen.py, package.py
+scripts/                build.py (Nuitka), deploy.py, keygen.py, package.py, simulate.py (weighment cycles without hardware)
 src/config/             Settings, license, SQLite overrides
-src/core/               Session, stability machine, telemetry, DB init, Wi-Fi vault, logging
-src/devices/            scale.py, camera.py, led/, wifi/
-src/integrations/       anpr.py (Argus), gluvok.py (cloud)
+src/core/               session/, stability machine, outbox/, telemetry, DB init, Wi-Fi vault, logging
+src/devices/            scale/, camera.py, led/, wifi/
+src/integrations/       anpr/ (Argus), gluvok/ (cloud)
 src/services/           image_compressor.py
 src/web/                Flask app, auth, validation, blueprints, templates, static
 tests/                  pytest suite
@@ -33,13 +33,13 @@ tests/                  pytest suite
 | `license.py` | `sign_license`, `verify_license` (Ed25519), `load_client_license` (returns `None` if the file is missing or invalid) |
 | `store.py` | `runtime_config` table: `load_overrides`, `set_override` |
 | `runtime.py` | `RuntimeConfig`: locked in-memory view of overrides, `update_system`, `update_wifi`, `clear_wifi` |
-| `manager.py` | `ConfigManager` (the `config` singleton): licensed values first, then `client_config`; runtime values from `RuntimeConfig` |
+| `manager.py` | `ConfigManager` (the `config` singleton): licensed values first, then `client_config`; `device_key` from `DEVICE_KEY` (environment or `.env`, via python-decouple) before the license; runtime values from `RuntimeConfig` |
 
 Constants: `INTER_CHAR_TIMEOUT_S=0.3`, `MAX_BUFFER_LEN=256`, `SCALE_TIMEOUT=0.05`, `STABILITY_DURATION=10.0`, `STABILITY_TOLERANCE=2.0`, `ANPR_CAPTURE_INTERVAL=1.0`, `POST_STABILITY_DURATION=5.0`, `CAMERA_TIMEOUT=3.0`, `ANPR_SERVER_TIMEOUT=30.0` (env-overridable), `ANPR_MAX_IN_FLIGHT=2`, `ANPR_WORKERS=2`, `MAX_PARALLEL_CAMERA_WORKERS=4`, `CLOUD_POST_TIMEOUT=20.0`, `LED_CLOUD_SUCCESS_DURATION=10.0`.
 
 ## `src/core/`
 
-- **`session.py`**: `WeighbridgeSessionManager` (singleton `session_manager`). Phases: `PHASE_IDLE`, `PHASE_STABILIZING`, `PHASE_POST_STABILITY`, `PHASE_COMPLETED`.
+- **`session/`** (`state.py`, `manager.py`, `anpr_sampling.py`, `fleet_capture.py`, `packaging.py`): `WeighbridgeSessionManager` (singleton `session_manager`). Phases: `PHASE_IDLE`, `PHASE_STABILIZING`, `PHASE_POST_STABILITY`, `PHASE_COMPLETED`.
   - `start_session()`: new `SESS_<time>_<hex>` ID, worker pool, HTTP session, `ANPRLoop_<id>` thread.
   - `record_anpr_result(session_id, cam_idx, plate, status)`: stores a plate and its status; ignores results from a previous session.
   - `record_anpr_detection(session_id, cam_idx, plate, status, vehicle_box, image_bytes)`: keeps the last 5 frames with a valid Argus `vehicle_box` per ANPR camera; same stale-session check.
@@ -47,8 +47,8 @@ Constants: `INTER_CHAR_TIMEOUT_S=0.3`, `MAX_BUFFER_LEN=256`, `SCALE_TIMEOUT=0.05
   - `check_session_progress()`: after 5 s post-stability, marks completed and returns the package.
   - Package keys: `session_id`, `weight`, `anpr_plate`, `camera_snapshots`, `total_anpr_samples`, `total_anpr_frames`, `anpr_status_counts`, `timestamp`. The last 5 frames per ANPR camera are kept as a fallback for a missing fleet snapshot. When the session completes, `_select_anpr_box_candidate` picks the latest boxed frame matching the final plate (else the latest boxed frame) and `crop_image_bytes` crops it to become that camera's `anpr_N` snapshot. With no boxed frame the snapshot stays uncropped.
   - `reset_session()`: stops threads and clears state.
-- **`stability.py`**: `ScaleStabilityMachine` (singleton `scale_state_machine`). States `SCALE_IDLE`, `SCALE_STABILIZING`, `SCALE_STABLE_RECORDED`. `process_new_weight`, `set_network_status`, `abort_offline_session`, `_trigger_upload`, `_transmit_online_weighment`. Mints one `Idempotency-Key` per weighment; queues a failed upload in the outbox, or calls `record_unsent_weighment()` when it drops one. With `OFFLINE_QUEUE_ENABLED`, `set_network_status(False)` no longer aborts the session and weights are still processed offline; `_trigger_upload` queues the finished package.
-- **`outbox.py`**: SQLite outbox for failed uploads (`upload_outbox`, `upload_outbox_images`). `enqueue`, `next_row`, `remove`, `drain_once` (pulses the LED blue once per delivered row; drops a row on `is_validation_rejection`), `start_outbox_drain`, `stop_outbox_drain`. The drain loop skips a cycle while `_may_drain()` is false (offline or `SCALE_STABILIZING`). Bounded by `OUTBOX_MAX_ROWS`.
+- **`stability.py`**: `ScaleStabilityMachine` (singleton `scale_state_machine`). States `SCALE_IDLE`, `SCALE_STABILIZING`, `SCALE_STABLE_RECORDED`. `process_new_weight`, `set_network_status`, `abort_offline_session`, `_trigger_upload`, `_transmit_online_weighment`. Mints one `Idempotency-Key` per weighment; with `OFFLINE_QUEUE_ENABLED` a failed upload is queued in the outbox, otherwise (and for a rejected entry) it calls `record_unsent_weighment()`. With `OFFLINE_QUEUE_ENABLED`, `set_network_status(False)` no longer aborts the session and weights are still processed offline; `_trigger_upload` queues the finished package. The offline-to-online edge calls `wake_outbox_drain()`.
+- **`outbox/`**: SQLite outbox for failed uploads (`upload_outbox`, `upload_outbox_images`). `store.py`: `enqueue`, `next_row`, `remove`, `note_attempt`. `drain.py`: `drain_once` (drops a row on `is_validation_rejection`), `start_outbox_drain`, `stop_outbox_drain`, `wake_outbox_drain`. The drain loop skips a cycle while offline. Every change of the queue size is published to telemetry and to `led_controller.set_pending`. Bounded by `OUTBOX_MAX_ROWS`.
 - **`telemetry.py`**: in-memory store. Event log (last 20), latest weighment, error counts, unsent-weighment counter, outbox size, 401/403 streak. `record_system_event`, `record_weighment_result`, `record_error_event`, `record_unsent_weighment`, `set_outbox_pending`, `record_cloud_auth`, `get_*`, `reset_telemetry`.
 - **`db.py`**: `init_db()` sets WAL and creates `wifi_networks`.
 - **`wifi_vault.py`**: save, list (no passwords), get, delete and clear saved networks.
@@ -56,9 +56,9 @@ Constants: `INTER_CHAR_TIMEOUT_S=0.3`, `MAX_BUFFER_LEN=256`, `SCALE_TIMEOUT=0.05
 
 ## `src/devices/`
 
-- **`scale.py`**: `ScaleUARTReader` (singleton via `get_uart_reader()`): `start`, `stop`, `restart`, `is_alive`. Packets end at CR, LF, STX, ETX, 256 bytes, or 300 ms of silence. Weight is read as `\d{3,6}MN` first, then as any signed number.
+- **`scale/`** (`reader.py`, `parser.py`): `ScaleUARTReader` (singleton via `get_uart_reader()`): `start`, `stop`, `restart`, `is_alive`. Packets end at CR, LF, STX, ETX, 256 bytes, or 300 ms of silence. Weight is read as `\d{3,6}MN` first, then as any signed number.
 - **`camera.py`**: `fetch_image_bytes(url)` (HTTP GET, or one PyAV RTSP frame encoded at JPEG 85), `capture_anpr_snapshots()` (1-based indexes), `capture_all_camera_snapshots()` (labels `anpr_N`, `aux_N`), `log_camera_fleet()`. All logging masks `user:pass@`. TLS verification is off for HTTP snapshots because LAN cameras use self-signed certificates.
-- **`led/`**: `colors.py`, `driver.py` (GPIO or mock), `controller.py` (`led_controller`: `set_idle`, `set_active`, `set_network_status`, `trigger_cloud_success`, `startup_test`, `cleanup`). With `OFFLINE_QUEUE_ENABLED`, `set_active` goes red offline and `set_network_status(False)` leaves an active session red.
+- **`led/`**: `colors.py`, `driver.py` (GPIO or mock), `controller.py` (`led_controller`: `set_idle`, `set_active`, `set_network_status`, `set_pending`, `trigger_recorded`, `startup_test`, `cleanup`). `set_upload_retrying` is called by the upload client before each re-attempt. The colour is resolved by priority: magenta, red, blue, yellow, cyan, green. With `OFFLINE_QUEUE_ENABLED`, `set_active` goes red offline and `set_network_status(False)` leaves an active session red.
 - **`wifi/`** (package):
 
 | File | Role |
@@ -81,18 +81,18 @@ Constants: `INTER_CHAR_TIMEOUT_S=0.3`, `MAX_BUFFER_LEN=256`, `SCALE_TIMEOUT=0.05
 
 ## `src/integrations/`
 
-- **`anpr.py`**: `send_frame_to_anpr_server` returns `(plate, status)`; `dispatch_anpr_batch` and `send_and_record_anpr_frame` run it in a pool; `get_highest_frequency_plate` votes; `resolve_anpr_endpoint` maps `0.0.0.0` to `127.0.0.1` and appends `/recognize`. Reads `results[0].plate` from Argus responses, or flat keys (`plate`, `number_plate`, `plate_number`, `text`, `result`). `_parse_vehicle_box` turns `results[0].vehicle_box` (or a flat `vehicle_box`) `[x1, y1, x2, y2]` into four ints, or `None` if malformed, non-finite or of no area; `send_frame_to_anpr_server(..., meta_out=)` and `send_and_record_anpr_frame(..., box_callback=)` pass it on to `record_anpr_detection`.
-- **`gluvok.py`**: `post_to_cloud(package)` builds the image list and calls `transmit_entry_multipart(...)`, which returns `(ok, entry_id, error, timed_out)`. Retries 408/429/5xx/timeouts up to 3 times with one `Idempotency-Key`; sends at most 3 images. `is_validation_rejection(err)` is true for a 4xx the entry itself caused (400, 413, 422, ...) and false for 401/403/404/408/429, which stay in the outbox. Plates that are empty or placeholders (`UNKNOWN`, `NONE`, `NULL`, `SUCCESS`, ...) are sent as `NO_PLATE_DETECTED`.
+- **`anpr/`** (`client.py`, `parsing.py`, `consensus.py`): `send_frame_to_anpr_server` returns `(plate, status)`; `dispatch_anpr_batch` and `send_and_record_anpr_frame` run it in a pool; `get_highest_frequency_plate` votes; `resolve_anpr_endpoint` maps `0.0.0.0` to `127.0.0.1` and appends `/recognize`. Reads `results[0].plate` from Argus responses, or flat keys (`plate`, `number_plate`, `plate_number`, `text`, `result`). `_parse_vehicle_box` turns `results[0].vehicle_box` (or a flat `vehicle_box`) `[x1, y1, x2, y2]` into four ints, or `None` if malformed, non-finite or of no area; `send_frame_to_anpr_server(..., meta_out=)` and `send_and_record_anpr_frame(..., box_callback=)` pass it on to `record_anpr_detection`.
+- **`gluvok/`** (`payload.py`, `client.py`, `response.py`): `post_to_cloud(package)` builds the image list and calls `transmit_entry_multipart(...)`, which returns `(ok, entry_id, error, timed_out)`. Retries 408/429/5xx/timeouts up to 3 times with one `Idempotency-Key`; sends at most 3 images. `is_validation_rejection(err)` is true for a 4xx the entry itself caused (400, 413, 422, ...) and false for 401/403/404/408/429, which stay in the outbox. Plates that are empty or placeholders (`UNKNOWN`, `NONE`, `NULL`, `SUCCESS`, ...) are sent without `vehicle_number` (janus stores null).
 
 ## `src/services/image_compressor.py`
 
 `compress_image_bytes(bytes, max_dim=1920, quality=75)`: downscale (Pillow, EXIF orientation applied), then JPEG at quality 75 with optimization. Returns the input on decode or encode failure.
 
-`crop_image_bytes(bytes, box, quality=85)`: crops to `[x1, y1, x2, y2]` with Pillow, clamped to the image, then JPEG. EXIF orientation is not applied because the box is in raw pixels. Returns the input unchanged when the box is missing, invalid or empty after clamping.
+`crop_image_bytes(bytes, box, quality=85)`: crops to the `(x1, y1, x2, y2)` box Argus reported, clamped to the image, then JPEG. EXIF orientation is not applied because the box is in raw pixels. Returns the input unchanged when the box is empty after clamping.
 
 ## `src/web/`
 
-Files: `app.py` (`create_app`, security headers, error handlers), `server.py` (`FallbackWebServer`, host `0.0.0.0`, port 8080), `auth.py`, `validation.py`, `blueprints/api.py`, `blueprints/views.py`, `templates/index.html` (dashboard), `templates/wifi.html`, `static/` (Tailwind and Lucide bundles).
+Files: `app.py` (`create_app`, security headers, error handlers), `server.py` (`FallbackWebServer`, host `0.0.0.0`, port 8080), `auth.py`, `validation.py`, `blueprints/api/` (`login.py`, `status.py`, `settings.py`, `wifi.py`), `blueprints/views.py`, `templates/index.html` (dashboard), `templates/wifi.html`, `static/` (Tailwind and Lucide bundles).
 
 ### REST API (`/api`)
 

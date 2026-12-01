@@ -8,9 +8,9 @@ from src.core.session import SessionPhase, WeighbridgeSessionManager
 class TestSessionErrorFallback(unittest.TestCase):
     def setUp(self):
         self.sm = WeighbridgeSessionManager()
-        self.anpr_snaps_patcher = patch("src.core.session.capture_anpr_snapshots", return_value=[])
+        self.anpr_snaps_patcher = patch("src.core.session.anpr_sampling.capture_anpr_snapshots", return_value=[])
         self.fleet_snaps_patcher = patch(
-            "src.core.session.capture_all_camera_snapshots",
+            "src.core.session.fleet_capture.capture_all_camera_snapshots",
             return_value={"anpr_1": b"\xff\xd8\xff\xe0\x00\x10JFIF_TRUCK_FRAME"},
         )
         self.mock_anpr_snaps = self.anpr_snaps_patcher.start()
@@ -21,7 +21,7 @@ class TestSessionErrorFallback(unittest.TestCase):
         self.fleet_snaps_patcher.stop()
         self.sm.reset_session()
 
-    @patch("src.core.session.send_frame_to_anpr_server")
+    @patch("src.core.session.anpr_sampling.send_frame_to_anpr_server")
     def test_session_recognition_failure_sends_no_plate_detected_and_includes_image(self, mock_send):
         fake_truck_frame = b"\xff\xd8\xff\xe0\x00\x10JFIF_TRUCK_FRAME"
         mock_send.return_value = (None, "NO_PLATE_DETECTED")
@@ -48,7 +48,7 @@ class TestSessionErrorFallback(unittest.TestCase):
         # 2. Verify the truck image is still present in the final package
         self.assertEqual(pkg["camera_snapshots"]["anpr_1"], fake_truck_frame)
 
-    @patch("src.core.session.send_frame_to_anpr_server")
+    @patch("src.core.session.anpr_sampling.send_frame_to_anpr_server")
     def test_session_prefers_valid_plate_over_transient_errors(self, mock_send):
         fake_truck_frame = b"\xff\xd8\xff\xe0\x00\x10JFIF_TRUCK_FRAME"
 
@@ -75,8 +75,8 @@ class TestSessionErrorFallback(unittest.TestCase):
         self.assertEqual(pkg["anpr_plate"], "RJ09GA0165")
         self.assertEqual(pkg["camera_snapshots"]["anpr_1"], fake_truck_frame)
 
-    @patch("src.integrations.anpr.send_frame_to_anpr_server")
-    @patch("src.core.session.capture_anpr_snapshots")
+    @patch("src.integrations.anpr.client.send_frame_to_anpr_server")
+    @patch("src.core.session.anpr_sampling.capture_anpr_snapshots")
     def test_multi_anpr_camera_ocr_consensus(self, mock_anpr_snaps, mock_send):
         frame_front = b"front_plate_frame"
         frame_rear = b"rear_plate_frame"
@@ -110,7 +110,7 @@ class TestSessionErrorFallback(unittest.TestCase):
         assert pkg is not None
         self.assertEqual(pkg["anpr_plate"], "HR26DK8333")
 
-    @patch("src.core.session.capture_all_camera_snapshots")
+    @patch("src.core.session.fleet_capture.capture_all_camera_snapshots")
     def test_full_fleet_snapshots_on_stabilization(self, mock_fleet_snaps):
         mock_fleet_snaps.return_value = {
             "anpr_1": b"front_jpeg",
@@ -134,8 +134,8 @@ class TestSessionErrorFallback(unittest.TestCase):
         self.assertEqual(pkg["camera_snapshots"]["aux_1"], b"cabin_jpeg")
         self.assertEqual(pkg["camera_snapshots"]["aux_2"], b"bed_jpeg")
 
-    @patch("src.integrations.anpr.send_frame_to_anpr_server")
-    @patch("src.core.session.capture_anpr_snapshots")
+    @patch("src.integrations.anpr.client.send_frame_to_anpr_server")
+    @patch("src.core.session.anpr_sampling.capture_anpr_snapshots")
     def test_session_empty_results_from_argus_sends_no_plate_detected(self, mock_anpr_snaps, mock_send):
         fake_frame = b"fake_frame_bytes"
         mock_anpr_snaps.return_value = [(1, "http://anpr1/front", fake_frame)]

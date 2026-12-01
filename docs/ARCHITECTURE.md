@@ -33,20 +33,20 @@ One weighment, in order:
 
 `main.loop()` and the UART thread both call `check_session_progress()`. The phase change inside it is lock-protected, so only one caller receives the package.
 
-### Offline weighing is opt-in; failed uploads are queued
+### The queue is opt-in: offline weighing and replay of failed uploads
 
-- By default, while the watchdog reports offline, the state machine ignores scale input and aborts any active session.
+- By default, while the watchdog reports offline, the state machine ignores scale input and aborts any active session. A failed upload is dropped and counted, the `OutboxDrain` thread is not started, and rows left in the outbox by an earlier run stay there until the flag is on again. Meant for factories with more than one center, where an entry must never arrive late.
 - With `HERMES_OFFLINE_QUEUE=1` (read at import; any other value is off) it does neither: weights are processed offline, the session carries on, and the LED stays red until it ends (idle is yellow while offline).
 - If the package completes while offline, it is queued in the outbox and a `WEIGHMENT_QUEUED` event is logged; the drain delivers it once Wi-Fi is back.
-- If the upload fails in a way the cloud may accept later (network error, timeout, 5xx, 408, 429, 401/403, 404, after the in-call retries), `src/core/outbox.py` stores plate, weight, up to 3 JPEGs, `created_at`, `attempts` and the `Idempotency-Key` in SQLite (`upload_outbox`, `upload_outbox_images` in `data/hermes.db`). The key is minted once per weighment, before the first attempt.
-- The `OutboxDrain` thread (started and supervised by `main.py`) replays the oldest row every 30 s, stops the pass at the first failure, and deletes a row on 200 or 201. janus dedupes on (center, key), so a replay is safe. Each delivered row pulses the LED blue. A cycle is skipped while the watchdog reports offline (the POST would only burn a timeout) or the scale is `SCALE_STABILIZING` (blue must not cut into a truck's red).
+- With the flag on, if the upload fails in a way the cloud may accept later (network error, timeout, 5xx, 408, 429, 401/403, 404, after the in-call retries), `src/core/outbox.py` stores plate, weight, up to 3 JPEGs, `created_at`, `attempts` and the `Idempotency-Key` in SQLite (`upload_outbox`, `upload_outbox_images` in `data/hermes.db`). The key is minted once per weighment, before the first attempt.
+- The `OutboxDrain` thread (started and supervised by `main.py`) replays rows oldest first, one at a time, every 30 s and as soon as the watchdog reports Wi-Fi back. It stops the pass at the first failure and deletes a row on 200 or 201. janus dedupes on (center, key), so a replay is safe. The LED is cyan while rows wait. A cycle is skipped while the watchdog reports offline (the POST would only burn a timeout).
 - A 4xx the entry itself caused (a `400` that survives the plate and storage fallbacks, `413`, `422`, ...) is logged, dropped and counted. `401`, `403`, `404` (wrong `GLUVOK_BASE_URL` or a route not deployed yet), `408` and `429` never delete a row: it stays and is retried. A full outbox (500 rows) refuses the new weighment with a critical log, an `OUTBOX_FULL` event and a count.
 
-`cloud.unsent_weighments` in `GET /api/status` counts weighments lost for good (a dropped 4xx, full or unwritable outbox). It is in memory and resets on restart. `cloud.outbox_pending` is the queue size (it survives restarts) and `cloud.auth_failing` is true after 3 consecutive 401/403 replies, until the next accepted upload.
+`cloud.unsent_weighments` in `GET /api/status` counts weighments lost for good (a dropped 4xx, a full or unwritable outbox, or any failed upload while the queue is off). It is in memory and resets on restart. `cloud.outbox_pending` is the queue size (it survives restarts) and `cloud.auth_failing` is true after 3 consecutive 401/403 replies, until the next accepted upload.
 
 ### Cloud upload
 
-`POST {GLUVOK_BASE_URL}/api/entries/automatic` with headers `x-api-key: <device_key>` and `Idempotency-Key: <UUIDv7>` (one per weighment, reused by every retry and fallback), timeout 20 s per attempt, redirects not followed. `GLUVOK_BASE_URL` must be `https` (plain `http` only for 127.0.0.1, ::1 or localhost); anything else stops Hermes at import with a `ValueError`. Multipart fields: `vehicle_number`, `weight`, and up to 3 `file` parts (`truck_<label>.jpg`, sorted so ANPR cameras come first), trailing images dropped until they total at most 4 MB. The center comes from the key; no `center_id` is sent. `408`, `429`, `500`, `502`, `503`, `504`, connection errors and timeouts are retried 3 times (0 s, 4 s, 8 s, or the server's `Retry-After` on `429`/`503`, capped at 60 s). A `400` naming the vehicle registration is re-posted once as `NO_PLATE_DETECTED`; a `400` with "storage" in the body is re-posted once without images. HTTP 200 (replay) or 201 is success. Other statuses are recorded as `CLOUD_AUTH_FAILED` (401), `CLOUD_AUTH_FORBIDDEN` (403), `CLOUD_VALIDATION_ERROR` (400), `CLOUD_RATE_LIMITED` (429) or `CLOUD_UPLOAD_ERROR`. On success the LED pulses blue for 10 s.
+`POST {GLUVOK_BASE_URL}/api/entries/automatic` with headers `x-api-key: <device_key>` and `Idempotency-Key: <UUIDv7>` (one per weighment, reused by every retry and fallback), timeout 20 s per attempt, redirects not followed. `GLUVOK_BASE_URL` must be `https` (plain `http` only for 127.0.0.1, ::1 or localhost); anything else stops Hermes at import with a `ValueError`. Multipart fields: `vehicle_number` (left out when no plate was read, so janus stores null), `weight`, and up to 3 `file` parts (`truck_<label>.jpg`, sorted so ANPR cameras come first), trailing images dropped until they total at most 4 MB. The center comes from the key; no `center_id` is sent. `408`, `429`, `500`, `502`, `503`, `504`, connection errors and timeouts are retried 3 times (0 s, 4 s, 8 s, or the server's `Retry-After` on `429`/`503`, capped at 60 s). A `400` naming the vehicle registration is re-posted once without `vehicle_number`; a `400` with "storage" in the body is re-posted once without images. HTTP 200 (replay) or 201 is success. Other statuses are recorded as `CLOUD_AUTH_FAILED` (401), `CLOUD_AUTH_FORBIDDEN` (403), `CLOUD_VALIDATION_ERROR` (400), `CLOUD_RATE_LIMITED` (429) or `CLOUD_UPLOAD_ERROR`. On success the LED pulses blue for 10 s.
 
 ### Images
 
@@ -110,24 +110,26 @@ Package `src/devices/wifi/` drives NetworkManager through `nmcli` (via `sudo -n`
 
 | Value | Source | Editable in the console |
 | :--- | :--- | :--- |
-| `device_id`, `device_key`, `center_id`, `min_weight` | `data/client.lic` (Ed25519-signed), else `src/config/client_config.py` defaults | No |
+| `device_key` | `DEVICE_KEY` in the environment or `.env`, else `data/client.lic` | No |
+| `device_id`, `center_id`, `min_weight` | `data/client.lic` (Ed25519-signed), else `src/config/client_config.py` defaults | No |
 | `anpr_server_url` | `client_config.py` (`http://127.0.0.1:8000/recognize`) | No |
 | `serial_port`, `serial_baudrate`, `stability_duration`, `stability_tolerance`, `anpr_camera_urls`, `auxiliary_camera_urls` | `runtime_config` table in `data/hermes.db`, else `client_config.py` | Yes (`POST /api/config`) |
 | `wifi_ssid`, `wifi_password` | `runtime_config` | Yes (`POST /api/wifi`) |
 
-`client_config.py` holds no credentials: `DEVICE_ID` and `DEVICE_KEY` are empty. Without a valid license, the cloud card shows `configured: false` and uploads fail with `CLOUD_AUTH_FAILED`. An invalid or tampered license is logged and ignored; Hermes still starts. Defaults without a license: `min_weight` 200 kg, serial `/dev/ttyAMA0` at 2400 baud.
+`client_config.py` holds no credentials: `DEVICE_ID` and `DEVICE_KEY` are empty. Without `DEVICE_KEY` or a valid license, the cloud card shows `configured: false` and uploads fail with `CLOUD_AUTH_FAILED`. An invalid or tampered license is logged and ignored; Hermes still starts. Defaults without a license: `min_weight` 200 kg, serial `/dev/ttyAMA0` at 2400 baud.
 
 ### Required environment
 
 | Variable | Purpose |
 | :--- | :--- |
+| `DEVICE_KEY` | Gluvok device key, sent as `x-api-key`. Blank falls back to the license. |
 | `SUPERADMIN_PASS` | Console and portal admin password. Required. |
 | `HERMES_HOTSPOT_PASS` | Hotspot WPA2 passphrase, 8+ characters. Required. |
 | `SUPERADMIN_USER` | Admin user name. Default `superadmin`. |
 | `FLASK_SECRET_KEY` | Read by the app factory (default is a fixed string), but nothing in the app uses Flask sessions. |
-| `HERMES_OFFLINE_QUEUE` | `1` keeps weighing while Wi-Fi is down and queues the weighment. Default off. |
+| `HERMES_OFFLINE_QUEUE` | `1` turns the SQLite queue on: weighing continues while Wi-Fi is down, and failed uploads are replayed. Default off (single attempt with in-call retries, nothing delivered late). |
 
-`main.setup()` calls `require_runtime_secrets()` and exits if either required variable is missing. On the Pi, systemd loads them from `data/hermes.env`. The file is written by `scripts/deploy.py` from the deployer's local environment. For local runs, export them in your shell.
+`main.setup()` calls `require_runtime_secrets()` and exits if either required variable is missing. On the Pi, systemd loads them from `data/hermes.env`. The file is written by `scripts/deploy.py` from the deployer's local environment. For local runs, put them in `.env` (see `.env.example`). Every variable is read with python-decouple: the process environment first, then `.env`.
 
 ---
 
@@ -138,7 +140,7 @@ Package `src/devices/wifi/` drives NetworkManager through `nmcli` (via `sudo -n`
 1. Requires `SUPERADMIN_PASS` and `HERMES_HOTSPOT_PASS` in the local environment, or exits.
 2. Optionally signs `data/client.lic` (`--device-id`, `--device-key`, `--center-id`, `--min-weight`) with `scripts/keygen.py`.
 3. Rsyncs the repo to `/opt/hermes`, runs `uv sync --locked`, builds the native binary with Nuitka (`scripts/build.py`), then deletes all `.py` files, `scripts/`, `tests/` and `docs/` on the Pi.
-4. Writes `data/hermes.env` (mode 600; required secrets plus `GLUVOK_BASE_URL`/`ANPR_SERVER_TIMEOUT`/`HERMES_OFFLINE_QUEUE` when set locally) and uploads `data/client.lic`.
+4. Writes `data/hermes.env` (mode 600; required secrets plus `DEVICE_KEY`/`GLUVOK_BASE_URL`/`ANPR_SERVER_TIMEOUT`/`HERMES_OFFLINE_QUEUE` when set locally) and uploads `data/client.lic`.
 5. Creates the system user `hermes` (groups `dialout`, `gpio`, `netdev`), installs `/etc/sudoers.d/hermes` after `visudo -c`, and installs and restarts the `hermes` systemd unit.
 
 The service runs as user `hermes` with `ProtectSystem=strict`, write access limited to `data/`, `/etc/hosts` and the NetworkManager dnsmasq directory, and `CAP_NET_BIND_SERVICE` for port 80. The sudoers drop-in allows only the commands Hermes runs with `sudo -n`: `nmcli`, the portal's `iptables` rules, `fuser -k -9 80/tcp`, and the `/etc/hosts` and dnsmasq file edits.
@@ -157,7 +159,7 @@ Licensing: `src/config/license.py` verifies the license signature against an emb
 
 ## 8. RGB LED
 
-GPIO 17 red, 27 green, 22 blue (via `python-periphery`, mock mode when no GPIO). Green: idle and online. Red: weighment in progress (stays red offline with `HERMES_OFFLINE_QUEUE=1`). Yellow: offline. Blue: 10 s pulse after a successful upload, and after each outbox row delivered.
+GPIO 17 red, 27 green, 22 blue (via `python-periphery`, mock mode when no GPIO). The controller shows the highest-ranking state that applies. Magenta: the cloud did not answer and the upload is being retried; with the queue off it stays until the truck leaves if the retries run out. Red: weighment in progress (stays red offline with `HERMES_OFFLINE_QUEUE=1`). Blue: 10 s pulse once the weighment is recorded, meaning uploaded, or queued when the queue is on. Yellow: offline. Cyan: online with weighments still in the outbox. Green: online, ready, outbox empty.
 
 ---
 

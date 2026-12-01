@@ -52,9 +52,14 @@ class ScaleStabilityMachine:
     def set_network_status(self, is_online: bool) -> None:
         """Immediately blocks and cancels active weighment session when offline (unless queueing offline)."""
         with self._lock:
+            came_online = is_online and not self._is_online
             self._is_online = is_online
             if not is_online and not OFFLINE_QUEUE_ENABLED:
                 self.abort_offline_session()
+        if came_online:
+            from src.core import outbox
+
+            outbox.wake_outbox_drain()  # deliver what queued up while offline, now
 
     def abort_offline_session(self) -> None:
         """Aborts active weighment session and resets session manager."""
@@ -175,12 +180,15 @@ class ScaleStabilityMachine:
 
         if not self._is_online:
             # The drain thread delivers it once Wi-Fi is back; enqueue() logs and counts it if it can't be kept.
+            from src.config.constants import LED_CLOUD_SUCCESS_DURATION
             from src.core import outbox
             from src.core.telemetry import record_system_event
+            from src.devices import led_controller
             from src.integrations.gluvok import package_to_entry
 
             if outbox.enqueue(str(uuid.uuid7()), *package_to_entry(session_package)):
                 record_system_event("WEIGHMENT_QUEUED", f"Session {session_id} queued: Wi-Fi offline")
+                led_controller.trigger_recorded(LED_CLOUD_SUCCESS_DURATION)  # recorded: the truck may leave
             return session_id
 
         logger.info(f"[Weighment] Transmitting session {session_id} directly to cloud...")
@@ -207,18 +215,21 @@ class ScaleStabilityMachine:
         # One key per weighment, minted before the first attempt: the outbox replays it unchanged.
         key = str(uuid.uuid7())
         try:
-            ok, entry_id, err, _timed_out = post_to_cloud(session_package, idempotency_key=key)
+            ok, entry_id, err, _timed_out = post_to_cloud(
+                session_package, idempotency_key=key, on_retry=led_controller.set_upload_retrying
+            )
         except (OSError, RuntimeError, ValueError) as exc:
             ok, entry_id, err = False, None, f"{type(exc).__name__}: {exc}"
         if ok:
-            led_controller.trigger_cloud_success(LED_CLOUD_SUCCESS_DURATION)
+            led_controller.trigger_recorded(LED_CLOUD_SUCCESS_DURATION)
             logger.info(f"[Weighment] Uploaded session {session_id} to cloud (entry {entry_id}).")
             return
         logger.error(f"[Weighment] Cloud upload failed for {session_id}: {err}")
-        if is_validation_rejection(err):
-            record_unsent_weighment()  # a replay of a rejected entry can never succeed
+        if OFFLINE_QUEUE_ENABLED and not is_validation_rejection(err):
+            if outbox.enqueue(key, *package_to_entry(session_package)):
+                led_controller.trigger_recorded(LED_CLOUD_SUCCESS_DURATION)  # recorded: the truck may leave
         else:
-            outbox.enqueue(key, *package_to_entry(session_package))
+            record_unsent_weighment()  # queue off, or a rejected entry whose replay can never succeed
 
     def reset(self):
         """Manually reset the state machine."""

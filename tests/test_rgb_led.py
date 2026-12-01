@@ -65,7 +65,7 @@ class TestRGBLedController(unittest.TestCase):
 
     def test_cloud_success_reverts_to_green_when_idle(self):
         self.controller.set_idle()
-        self.controller.trigger_cloud_success(duration=0.05)
+        self.controller.trigger_recorded(duration=0.05)
         self.assertEqual(self.controller.current_color, LEDColor.BLUE)
         self.mock_driver.set_rgb.assert_called_with(0, 0, 1)
 
@@ -75,7 +75,7 @@ class TestRGBLedController(unittest.TestCase):
 
     def test_cloud_success_reverts_to_green_when_weight_remains_on_scale(self):
         self.controller.set_active()
-        self.controller.trigger_cloud_success(duration=0.05)
+        self.controller.trigger_recorded(duration=0.05)
         self.assertEqual(self.controller.current_color, LEDColor.BLUE)
 
         time.sleep(0.1)
@@ -83,7 +83,7 @@ class TestRGBLedController(unittest.TestCase):
         self.mock_driver.set_rgb.assert_called_with(0, 1, 0)
 
     def test_new_weight_cancels_blue_timer_immediately(self):
-        self.controller.trigger_cloud_success(duration=1.0)
+        self.controller.trigger_recorded(duration=1.0)
         self.assertEqual(self.controller.current_color, LEDColor.BLUE)
 
         self.controller.set_active()
@@ -92,7 +92,7 @@ class TestRGBLedController(unittest.TestCase):
 
     def test_scale_zero_during_blue_preserves_blue_until_timeout(self):
         self.controller.set_active()
-        self.controller.trigger_cloud_success(duration=0.08)
+        self.controller.trigger_recorded(duration=0.08)
         self.assertEqual(self.controller.current_color, LEDColor.BLUE)
 
         self.controller.set_idle()
@@ -127,12 +127,66 @@ class TestRGBLedController(unittest.TestCase):
 
     def test_cloud_success_reverts_to_yellow_when_offline(self):
         self.controller.set_network_status(False)
-        self.controller.trigger_cloud_success(duration=0.05)
+        self.controller.trigger_recorded(duration=0.05)
         self.assertEqual(self.controller.current_color, LEDColor.BLUE)
 
         time.sleep(0.1)
         self.assertEqual(self.controller.current_color, LEDColor.YELLOW)
         self.mock_driver.set_rgb.assert_called_with(1, 1, 0)
+
+    def test_pending_queue_shows_cyan_only_when_online_and_idle(self):
+        self.controller.set_pending(True)
+        self.assertEqual(self.controller.current_color, LEDColor.CYAN)
+        self.mock_driver.set_rgb.assert_called_with(0, 1, 1)
+
+        self.controller.set_active()
+        self.assertEqual(self.controller.current_color, LEDColor.RED)  # a truck outranks the backlog
+        self.controller.set_idle()
+        self.assertEqual(self.controller.current_color, LEDColor.CYAN)
+
+        self.controller.set_network_status(False)
+        self.assertEqual(self.controller.current_color, LEDColor.YELLOW)
+        self.controller.set_network_status(True)
+        self.assertEqual(self.controller.current_color, LEDColor.CYAN)  # back online with a backlog
+
+        self.controller.set_pending(False)
+        self.assertEqual(self.controller.current_color, LEDColor.GREEN)
+
+    def test_upload_retrying_shows_magenta_until_recorded(self):
+        self.controller.set_active()
+        self.controller.set_upload_retrying()
+        self.assertEqual(self.controller.current_color, LEDColor.MAGENTA)  # outranks the truck's red
+        self.mock_driver.set_rgb.assert_called_with(1, 0, 1)
+
+        self.controller.trigger_recorded(duration=0.05)
+        self.assertEqual(self.controller.current_color, LEDColor.BLUE)
+
+    def test_lost_upload_stays_magenta_until_the_truck_leaves(self):
+        self.controller.set_active()
+        self.controller.set_upload_retrying()
+        self.controller.set_idle()
+        self.assertEqual(self.controller.current_color, LEDColor.GREEN)
+
+        self.controller.set_upload_retrying()
+        self.controller.set_active()  # the next truck starts clean
+        self.assertEqual(self.controller.current_color, LEDColor.RED)
+
+    def test_network_loss_replaces_magenta_with_yellow(self):
+        self.controller.set_active()
+        self.controller.set_upload_retrying()
+        self.controller.set_network_status(False)
+        self.assertEqual(self.controller.current_color, LEDColor.YELLOW)
+
+        self.controller.set_upload_retrying()  # offline: a failed POST is the network, not the cloud
+        self.assertEqual(self.controller.current_color, LEDColor.YELLOW)
+
+    def test_cloud_success_reverts_to_cyan_while_queue_is_pending(self):
+        self.controller.set_pending(True)
+        self.controller.trigger_recorded(duration=0.05)
+        self.assertEqual(self.controller.current_color, LEDColor.BLUE)
+
+        time.sleep(0.1)
+        self.assertEqual(self.controller.current_color, LEDColor.CYAN)
 
     @patch("src.devices.led.controller.OFFLINE_QUEUE_ENABLED", True)
     def test_flag_on_led_stays_red_while_weighing_offline(self):

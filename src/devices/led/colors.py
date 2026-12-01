@@ -11,6 +11,8 @@ class LEDColor(Enum):
     RED = (1, 0, 0)
     BLUE = (0, 0, 1)
     YELLOW = (1, 1, 0)
+    CYAN = (0, 1, 1)
+    MAGENTA = (1, 0, 1)
 
 
 __all__ = ["LEDColor"]

@@ -252,7 +252,7 @@ class TestFlaskDiagnosticsApp(unittest.TestCase):
         self.assertIn("stability_duration", data)
         self.assertIn("stability_tolerance", data)
 
-    @patch("src.web.blueprints.api._apply_uart_config_changes")
+    @patch("src.web.blueprints.api.settings._apply_uart_config_changes")
     def test_post_api_config_success(self, _mock_uart_restart):
         payload = {
             "serial_port": "/dev/ttyUSB0",
@@ -345,7 +345,7 @@ class TestFlaskDiagnosticsApp(unittest.TestCase):
     def test_check_argus_online_root_endpoint(self):
         from unittest.mock import MagicMock, patch
 
-        from src.web.blueprints.api import _check_argus_online
+        from src.web.blueprints.api.status import _check_argus_online
 
         mock_resp = MagicMock()
         mock_resp.status_code = 200
@@ -361,7 +361,7 @@ class TestFlaskDiagnosticsApp(unittest.TestCase):
 
         import requests
 
-        from src.web.blueprints.api import _check_argus_online
+        from src.web.blueprints.api.status import _check_argus_online
 
         with patch("requests.get", side_effect=requests.RequestException("Connection refused")):
             online = _check_argus_online("http://127.0.0.1:8000/recognize")

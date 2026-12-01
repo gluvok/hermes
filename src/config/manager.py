@@ -3,6 +3,8 @@ from __future__ import annotations
 
 from typing import Any
 
+from decouple import config as env
+
 from src.config import client_config as cc
 from src.config.license import load_client_license
 from src.config.runtime import RuntimeConfig
@@ -23,7 +25,7 @@ class ConfigManager:
     @property
     def device_id(self) -> str | int: return self.license.get("device_id", cc.DEVICE_ID)
     @property
-    def device_key(self) -> str: return str(self.license.get("device_key", cc.DEVICE_KEY))
+    def device_key(self) -> str: return env("DEVICE_KEY", default="") or str(self.license.get("device_key", cc.DEVICE_KEY))
     @property
     def anpr_server_url(self) -> str: return cc.ANPR_SERVER_URL
 

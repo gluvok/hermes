@@ -4,9 +4,9 @@ Weighbridge controller for a Raspberry Pi 5. It reads the scale over UART, captu
 
 Architecture: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Module reference: [docs/CODEBASE_REFERENCE.md](docs/CODEBASE_REFERENCE.md).
 
-**Failed uploads are queued.** If an upload fails in a way the cloud may accept later (network error, timeout, 5xx, 408, 429, 401/403, 404), the weighment is stored in SQLite with its `Idempotency-Key` and retried every 30 s until the cloud answers 200 or 201. A weighment that completes while Wi-Fi is offline is queued the same way. A weighment the cloud rejects as invalid (a 400 after the fallbacks, 413, 422, ...) or arriving at a full outbox is dropped and counted in `cloud.unsent_weighments` on `/api/status`. `cloud.outbox_pending` is the queue size; `cloud.auth_failing` turns true after 3 consecutive 401/403 replies.
+**The queue is opt-in (`HERMES_OFFLINE_QUEUE=1`).** Leave it off at factories with more than one center: a failed upload is then dropped and counted in `cloud.unsent_weighments`, and nothing is ever delivered late. With it on, if an upload fails in a way the cloud may accept later (network error, timeout, 5xx, 408, 429, 401/403, 404), the weighment is stored in SQLite with its `Idempotency-Key` and retried one by one, every 30 s and as soon as Wi-Fi returns, until the cloud answers 200 or 201. A weighment that completes while Wi-Fi is offline is queued the same way. A weighment the cloud rejects as invalid (a 400 after the fallbacks, 413, 422, ...) or arriving at a full outbox is dropped and counted in `cloud.unsent_weighments` on `/api/status`. `cloud.outbox_pending` is the queue size; `cloud.auth_failing` turns true after 3 consecutive 401/403 replies.
 
-**Weighing offline is opt-in.** By default the scale is ignored and any active session is aborted while Wi-Fi is down. With `HERMES_OFFLINE_QUEUE=1` the session carries on, the LED stays red until it ends, and the finished weighment goes to the outbox. `scripts/deploy.py` forwards the variable to the Pi when it is set in your local shell.
+**Weighing offline needs the queue.** By default the scale is ignored and any active session is aborted while Wi-Fi is down. With `HERMES_OFFLINE_QUEUE=1` the session carries on, the LED stays red until it ends, and the finished weighment goes to the outbox. `scripts/deploy.py` forwards the variable to the Pi when it is set in your local shell.
 
 **ANPR snapshots are cropped.** If Argus returns `results[0].vehicle_box` (`[x1, y1, x2, y2]`), the ANPR snapshot is cropped to that box before upload. Without a box, the full frame is uploaded.
 
@@ -17,17 +17,15 @@ Architecture: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Module reference: [d
 
 ## Run from source
 
-Hermes exits at startup unless both secrets are set:
+Copy `.env.example` to `.env` and fill it in. Hermes exits at startup unless `SUPERADMIN_PASS` and `HERMES_HOTSPOT_PASS` are set:
 
 ```bash
-export SUPERADMIN_PASS=<console admin password>
-export HERMES_HOTSPOT_PASS=<hotspot WPA2 passphrase, 8+ chars>
-
+cp .env.example .env
 uv sync
 uv run python main.py
 ```
 
-Cloud credentials come from `data/client.lic`, not from the environment. Without it, the console works but uploads fail.
+Settings are read with python-decouple: a variable exported in your shell overrides the same line in `.env`. The cloud device key is `DEVICE_KEY`; when it is blank, the key in `data/client.lic` is used. With neither, the console works but uploads fail.
 
 ## Build a native binary
 
@@ -76,14 +74,28 @@ Command-line alternative from a source checkout (deploy removes it from the Pi):
 
 ## LED
 
+When several states apply, the one highest in this table shows.
+
 | Color | Meaning |
 | :--- | :--- |
-| Green | Idle and online |
+| Magenta | The cloud is not answering: the upload is being retried. If the retries run out with the queue off, it stays until the truck leaves (the weighment is lost) |
 | Red | Weighment in progress (also offline with `HERMES_OFFLINE_QUEUE=1`) |
+| Blue | Weighment recorded (10 s): uploaded, or queued when `HERMES_OFFLINE_QUEUE=1`. The truck may leave |
 | Yellow | Offline |
-| Blue | Upload succeeded (10 s), also for each outbox row delivered |
+| Cyan | Online, queued weighments are still being sent |
+| Green | Online, ready, nothing queued |
 
 GPIO 17 red, 27 green, 22 blue.
+
+## Simulator
+
+Runs whole weighment cycles with no hardware attached and checks the LED sequence and what the cloud received:
+
+```bash
+uv run python scripts/simulate.py
+```
+
+The scale, cameras, Argus and the cloud are stand-ins on localhost; the parser, stability machine, session, upload client, queue and LED controller are the real code. Scenarios: `online`, `no-plate`, `server-down`, `server-down-queue`, `offline`, `offline-queue`. Name one to run it alone, add `-v` for Hermes's log, or `--realtime` for production timings. It never contacts the real Gluvok server, and it keeps its queue and settings in a temporary database, not `data/hermes.db`.
 
 ## Development
 

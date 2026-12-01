@@ -22,3 +22,4 @@ hermes.sh
 
 # Virtual environments
 .venv
+.env

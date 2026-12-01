@@ -23,7 +23,7 @@ from src.integrations.anpr import dispatch_anpr_batch
 from src.services.image_compressor import compress_image_bytes
 from src.web import auth
 from src.web.app import create_app
-from src.web.blueprints import api
+from src.web.blueprints.api import status as api
 
 
 class _ArgusStub(BaseHTTPRequestHandler):
@@ -177,7 +177,7 @@ def test_parallel_compression_is_deterministic():
 def test_parallel_anpr_capture_records_every_result(monkeypatch, argus_url):
     monkeypatch.setattr(ConfigManager, "anpr_server_url", property(lambda _self: argus_url))
     monkeypatch.setattr(
-        "src.core.session.capture_anpr_snapshots",
+        "src.core.session.anpr_sampling.capture_anpr_snapshots",
         lambda: [(cam, f"http://cam{cam}", b"\xff\xd8" + bytes(5_000)) for cam in (1, 2)],
     )
     sm = WeighbridgeSessionManager()

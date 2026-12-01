@@ -90,6 +90,22 @@ def test_config_manager_with_license(
     assert mgr.anpr_server_url == "http://127.0.0.1:8000/recognize"
 
 
+def test_device_key_from_the_environment_wins_over_the_license(
+    tmp_path: Path, sample_payload: dict[str, object], keypair: tuple[str, str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    priv, pub = keypair
+    monkeypatch.setattr(lic_mod, "DEFAULT_PUB_KEY", pub)
+    lic_file = tmp_path / "client.lic"
+    lic_file.write_text(sign_license(sample_payload, priv), encoding="utf-8")
+    mgr = ConfigManager(db_path=str(tmp_path / "test.db"), lic_path=str(lic_file))
+
+    monkeypatch.setenv("DEVICE_KEY", "env_key_456")
+    assert mgr.device_key == "env_key_456"
+
+    monkeypatch.setenv("DEVICE_KEY", "")  # a blank line in .env falls back to the license
+    assert mgr.device_key == "secret_key_123"
+
+
 def test_config_manager_without_license_uses_client_config_fallbacks(tmp_path: Path) -> None:
     from src.config import client_config as cc
 

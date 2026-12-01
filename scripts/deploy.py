@@ -13,7 +13,7 @@ EXCLUDES = ["--exclude=.venv", "--exclude=dist", "--exclude=__pycache__", "--exc
 
 
 REQUIRED_SECRETS = ("SUPERADMIN_PASS", "HERMES_HOTSPOT_PASS")
-OPTIONAL_ENV_VARS = ("GLUVOK_BASE_URL", "ANPR_SERVER_TIMEOUT", "HERMES_OFFLINE_QUEUE")  # forwarded only when set locally
+OPTIONAL_ENV_VARS = ("DEVICE_KEY", "GLUVOK_BASE_URL", "ANPR_SERVER_TIMEOUT", "HERMES_OFFLINE_QUEUE")  # forwarded only when set locally
 SERVICE_USER = "hermes"
 SERVICE_GROUPS = ("dialout", "gpio", "netdev")  # UART, /dev/gpiochip*, NetworkManager polkit
 SUDOERS_PATH = "/etc/sudoers.d/hermes"

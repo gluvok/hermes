@@ -1,15 +1,8 @@
-"""
-scale.py — UART Serial Scale Indicator Driver
-============================================
-Handles: persistent character buffering, packet terminators (\r, \n, STX, ETX),
-inter-packet timeout flush (300ms), flexible numeric extraction, and
-automatic reconnect resilience for industrial deployments.
-"""
+"""reader.py — The ScaleUART thread: serial port lifecycle, reconnects and packet buffering."""
 
 from __future__ import annotations
 
 import logging
-import re
 import threading
 import time
 
@@ -22,6 +15,7 @@ from src.config.constants import (
     MAX_BUFFER_LEN,
     SCALE_TIMEOUT,
 )
+from src.devices.scale.parser import extract_weight
 
 logger = logging.getLogger(__name__)
 
@@ -212,31 +206,9 @@ class ScaleUARTReader:
 
     def _parse_raw_buffer(self, buf: bytes):
         """Extracts weight numeric value from raw packet buffer and notifies stability logic."""
-        if not buf:
-            return
-
-        # 1. Primary indicator protocol check: 3-6 digits followed by MN (e.g. 26500MN)
-        m = re.search(rb"([0-9]{3,6})MN", buf)
-        if m:
-            try:
-                val = float(int(m.group(1)))
-            except ValueError:
-                pass
-            else:
-                handle_scale_char_processed(val)
-                return
-
-        # 2. Fallback flexible numeric extraction (supports signed float/int e.g. +05000.5 or -12.5)
-        text = buf.decode("utf-8", errors="ignore")
-        m_flex = re.search(r"([-+]?\d+(?:\.\d+)?)", text)
-        if m_flex:
-            try:
-                val = float(m_flex.group(1))
-            except ValueError:
-                pass
-            else:
-                handle_scale_char_processed(val)
-                return
+        weight = extract_weight(buf)
+        if weight is not None:
+            handle_scale_char_processed(weight)
 
 
 # Module-level singleton and callback bridge
