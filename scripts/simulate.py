@@ -108,10 +108,10 @@ def _serve(world: World) -> str:
             world.entries.append({
                 "vehicle_number": form["vehicle_number"].get_content() if "vehicle_number" in form else None,
                 "weight": form["weight"].get_content(),
-                "images": [p.get_filename() for p in parts if p.get_filename()],
+                "images": [p.get_filename() for p in parts if p.get_filename() and p.get_param("name", header="content-disposition") == "images"],
                 "idempotency_key": self.headers.get("Idempotency-Key"),
             })
-            self._reply(201, json.dumps({"data": {"id": len(world.entries)}}).encode())
+            self._reply(201, json.dumps({"data": {"entry_id": len(world.entries)}}).encode())
 
         def log_message(self, format: str, *args: object) -> None:
             pass

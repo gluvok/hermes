@@ -11,7 +11,7 @@ import requests
 from PIL import Image
 
 from src.config import ConfigManager, config
-from src.config.constants import CLOUD_MAX_BODY_BYTES
+from src.config.constants import CLOUD_MAX_IMAGE_BYTES
 from src.config.manager import _gluvok_base_url
 from src.core.telemetry import get_error_counts, get_system_events, reset_state
 from src.integrations.gluvok import post_to_cloud, transmit_entry_multipart
@@ -32,8 +32,8 @@ class TestCloudPost(unittest.TestCase):
 
     @patch("src.integrations.gluvok.client.requests.Session.post")
     def test_post_to_cloud_success_201_preserves_payload(self, mock_post: Mock):
-        mock_resp = Mock(status_code=201, content=b'{"data": {"id": 99}}')
-        mock_resp.json.return_value = {"data": {"id": 99}}
+        mock_resp = Mock(status_code=201, content=b'{"data": {"entry_id": 99}}')
+        mock_resp.json.return_value = {"data": {"entry_id": 99}}
         mock_post.return_value = mock_resp
 
         session = {
@@ -61,7 +61,7 @@ class TestCloudPost(unittest.TestCase):
         # 3. Verify multipart file attachment
         files = call_kwargs["files"]
         self.assertIsNotNone(files)
-        self.assertEqual(files[0][0], "file")
+        self.assertEqual(files[0][0], "images")
         self.assertEqual(files[0][1][1], b"truck_img")
 
         # 4. Verify session payload is NOT cleared
@@ -72,8 +72,8 @@ class TestCloudPost(unittest.TestCase):
 
     @patch("src.integrations.gluvok.client.requests.Session.post")
     def test_post_to_cloud_no_plate_omits_vehicle_number(self, mock_post: Mock):
-        mock_resp = Mock(status_code=201, content=b'{"data": {"id": 7}}')
-        mock_resp.json.return_value = {"data": {"id": 7}}
+        mock_resp = Mock(status_code=201, content=b'{"data": {"entry_id": 7}}')
+        mock_resp.json.return_value = {"data": {"entry_id": 7}}
         mock_post.return_value = mock_resp
 
         post_to_cloud({"weight": 100.0, "anpr_plate": "NO_PLATE_DETECTED", "camera_snapshots": {}})
@@ -92,8 +92,8 @@ class TestCloudPost(unittest.TestCase):
 
     @patch("src.integrations.gluvok.client.requests.Session.post")
     def test_post_to_cloud_sends_with_device_key_only(self, mock_post: Mock):
-        mock_post.return_value = Mock(status_code=201, content=b'{"data": {"id": 5}}')
-        mock_post.return_value.json.return_value = {"data": {"id": 5}}
+        mock_post.return_value = Mock(status_code=201, content=b'{"data": {"entry_id": 5}}')
+        mock_post.return_value.json.return_value = {"data": {"entry_id": 5}}
         with patch.object(ConfigManager, "device_id", ""):
             result = post_to_cloud({"weight": 1000.0, "anpr_plate": "MH12AB1234"})
 
@@ -156,8 +156,8 @@ class TestCloudPost(unittest.TestCase):
 
     @patch("src.integrations.gluvok.client.requests.Session.post")
     def test_post_to_cloud_with_camera_snapshots(self, mock_post: Mock):
-        mock_resp = Mock(status_code=201, content=b'{"data": {"id": 105}}')
-        mock_resp.json.return_value = {"data": {"id": 105}}
+        mock_resp = Mock(status_code=201, content=b'{"data": {"entry_id": 105}}')
+        mock_resp.json.return_value = {"data": {"entry_id": 105}}
         mock_post.return_value = mock_resp
 
         session = {
@@ -180,8 +180,8 @@ class TestCloudPost(unittest.TestCase):
     @patch("src.integrations.gluvok.client.requests.Session.post")
     def test_post_to_cloud_storage_retry_uses_api_key_header(self, mock_post: Mock):
         storage_err = Mock(status_code=400, content=b"storage error", text="storage error")
-        ok_resp = Mock(status_code=201, content=b'{"data": {"id": 106}}')
-        ok_resp.json.return_value = {"data": {"id": 106}}
+        ok_resp = Mock(status_code=201, content=b'{"data": {"entry_id": 106}}')
+        ok_resp.json.return_value = {"data": {"entry_id": 106}}
         mock_post.side_effect = [storage_err, ok_resp]
 
         post_to_cloud({
@@ -199,8 +199,8 @@ class TestCloudPost(unittest.TestCase):
 
     @patch("src.integrations.gluvok.client.requests.Session.post")
     def test_post_to_cloud_caps_images_at_three(self, mock_post: Mock):
-        mock_resp = Mock(status_code=201, content=b'{"data": {"id": 107}}')
-        mock_resp.json.return_value = {"data": {"id": 107}}
+        mock_resp = Mock(status_code=201, content=b'{"data": {"entry_id": 107}}')
+        mock_resp.json.return_value = {"data": {"entry_id": 107}}
         mock_post.return_value = mock_resp
 
         post_to_cloud({
@@ -226,8 +226,8 @@ class TestCloudPost(unittest.TestCase):
             content=b"x",
             text='{"error":"Invalid Indian vehicle registration number format."}',
         )
-        ok_resp = Mock(status_code=201, content=b'{"data": {"id": 108}}')
-        ok_resp.json.return_value = {"data": {"id": 108}}
+        ok_resp = Mock(status_code=201, content=b'{"data": {"entry_id": 108}}')
+        ok_resp.json.return_value = {"data": {"entry_id": 108}}
         mock_post.side_effect = [invalid, ok_resp]
 
         result = post_to_cloud({
@@ -315,7 +315,7 @@ class TestCloudPost(unittest.TestCase):
         self.assertFalse(result[0])
 
     def test_transmit_retries_503_with_same_idempotency_key(self):
-        url, seen = self._serve_script([(503, {}, b"down"), (201, {}, b'{"data":{"id":7}}')])
+        url, seen = self._serve_script([(503, {}, b"down"), (201, {}, b'{"data":{"entry_id":7}}')])
 
         with patch("src.config.config.gluvok_base_url", url):
             result = transmit_entry_multipart("MH12AB1234", 100.0)
@@ -342,7 +342,7 @@ class TestCloudPost(unittest.TestCase):
 
     def test_transmit_honours_429_retry_after(self):
         url, seen = self._serve_script(
-            [(429, {"Retry-After": "0"}, b"slow down"), (201, {}, b'{"data":{"id":8}}')]
+            [(429, {"Retry-After": "0"}, b"slow down"), (201, {}, b'{"data":{"entry_id":8}}')]
         )
 
         with patch("src.config.config.gluvok_base_url", url):
@@ -372,17 +372,16 @@ class TestCloudPost(unittest.TestCase):
         self.assertFalse(result[0])
         self.assertEqual(len(seen), 1)
 
-    def test_build_multipart_files_drops_trailing_images_over_the_body_limit(self):
-        half = CLOUD_MAX_BODY_BYTES // 2  # two images fit exactly, a third does not
-        images = [(f"{n}.jpg", b"x" * half) for n in "abc"]
+    def test_build_multipart_files_drops_images_over_the_per_photo_limit(self):
+        images = [("a.jpg", b"x" * CLOUD_MAX_IMAGE_BYTES), ("b.jpg", b"x" * (CLOUD_MAX_IMAGE_BYTES + 1)), ("c.jpg", b"x")]
 
         files, has_images = build_multipart_files(images, None, "f.jpg")
         self.assertTrue(has_images)
-        self.assertEqual([part[1][0] for part in files], ["a.jpg", "b.jpg"])
+        self.assertEqual([part[1][0] for part in files], ["a.jpg", "c.jpg"])
 
-        files, has_images = build_multipart_files([("big.jpg", b"x" * (CLOUD_MAX_BODY_BYTES + 1))], None, "f.jpg")
+        files, has_images = build_multipart_files([("big.jpg", b"x" * (CLOUD_MAX_IMAGE_BYTES + 1))], None, "f.jpg")
         self.assertFalse(has_images)  # nothing fits: the empty-part fallback still creates the entry
-        self.assertEqual(files, [("file", ("f.jpg", b"", "image/jpeg"))])
+        self.assertEqual(files, [("images", ("f.jpg", b"", "image/jpeg"))])
 
     def test_build_multipart_files_passes_bytes_through_untouched(self):
         # Snapshots are already compressed by the session; re-encoding is lossy and wastes Pi CPU.
@@ -392,11 +391,11 @@ class TestCloudPost(unittest.TestCase):
 
         files, has_images = build_multipart_files([("a.jpg", jpeg)], None, "f.jpg")
         self.assertTrue(has_images)
-        self.assertEqual(files, [("file", ("a.jpg", jpeg, "image/jpeg"))])
+        self.assertEqual(files, [("images", ("a.jpg", jpeg, "image/jpeg"))])
 
         files, has_images = build_multipart_files(None, jpeg, "f.jpg")
         self.assertTrue(has_images)
-        self.assertEqual(files, [("file", ("f.jpg", jpeg, "image/jpeg"))])
+        self.assertEqual(files, [("images", ("f.jpg", jpeg, "image/jpeg"))])
 
 
 if __name__ == "__main__":

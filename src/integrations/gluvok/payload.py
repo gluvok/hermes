@@ -5,7 +5,7 @@ from __future__ import annotations
 import logging
 from typing import Any
 
-from src.config.constants import CLOUD_MAX_BODY_BYTES, CLOUD_MAX_IMAGES
+from src.config.constants import CLOUD_MAX_IMAGE_BYTES, CLOUD_MAX_IMAGES
 
 logger = logging.getLogger(__name__)
 
@@ -33,24 +33,21 @@ def build_multipart_files(
     if not valid_images and image_bytes and isinstance(image_bytes, bytes) and len(image_bytes) > 0:
         valid_images.append((filename, image_bytes))
 
+    oversized = [fn for fn, b in valid_images if len(b) > CLOUD_MAX_IMAGE_BYTES]
+    if oversized:
+        logger.warning(f"[Gluvok API] Dropping images over {CLOUD_MAX_IMAGE_BYTES} bytes: {oversized}")
+        valid_images = [(fn, b) for fn, b in valid_images if len(b) <= CLOUD_MAX_IMAGE_BYTES]
+
     if len(valid_images) > CLOUD_MAX_IMAGES:
         logger.warning(f"[Gluvok API] {len(valid_images)} images; sending first {CLOUD_MAX_IMAGES}.")
         valid_images = valid_images[:CLOUD_MAX_IMAGES]
 
-    counted = len(valid_images)
-    while valid_images and sum(len(b) for _, b in valid_images) > CLOUD_MAX_BODY_BYTES:
-        valid_images.pop()  # drop trailing images (aux cameras sort last) until the body fits janus's limit
-    if len(valid_images) < counted:
-        logger.warning(
-            f"[Gluvok API] Images exceed {CLOUD_MAX_BODY_BYTES} bytes; sending {len(valid_images)} of {counted}."
-        )
-
     if valid_images:
         files: list[tuple[str, tuple[str, bytes, str]]] = [
-            ("file", (fn, b, "image/jpeg")) for fn, b in valid_images
+            ("images", (fn, b, "image/jpeg")) for fn, b in valid_images
         ]
         return files, True
-    return [("file", (filename, b"", "image/jpeg"))], False
+    return [("images", (filename, b"", "image/jpeg"))], False
 
 
 def package_to_entry(session_payload: dict[str, Any]) -> tuple[str, float, list[tuple[str, bytes]]]:

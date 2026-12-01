@@ -30,7 +30,7 @@ PACKAGE = {
     "anpr_plate": "MH12AB1234",
     "camera_snapshots": {"anpr_1": b"jpeg-1", "aux_2": b"jpeg-2"},
 }
-OK = (201, b'{"data":{"id":7}}')
+OK = (201, b'{"data":{"entry_id":7}}')
 
 
 @pytest.fixture(autouse=True)

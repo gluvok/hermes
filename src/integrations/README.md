@@ -14,7 +14,7 @@ The two services Hermes talks to over HTTP. Import from the package (`from src.i
 
 | File | Role |
 | :--- | :--- |
-| `payload.py` | Builds what is sent: normalised plate, weight, at most 3 JPEGs within 4 MB |
+| `payload.py` | Builds what is sent: normalised plate, weight, at most 3 JPEGs, each 1 MB or smaller, as `images` parts |
 | `client.py` | `POST /api/entries/automatic` with the device key, one `Idempotency-Key` per weighment, 3 retries, and the plate and storage fallbacks |
 | `response.py` | Reads the reply, records telemetry, and tells a rejection that can never succeed from one worth retrying |
 

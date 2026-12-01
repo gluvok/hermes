@@ -29,7 +29,7 @@ def parse_cloud_response(
 ) -> tuple[bool, str | None, str | None, bool]:
     if response.status_code in (200, 201):
         res_data = response.json() if response.content else {}
-        entry_id = str(res_data.get("data", {}).get("id") or res_data.get("id") or "N/A")
+        entry_id = str(res_data.get("data", {}).get("entry_id") or "N/A")
         record_cloud_auth(accepted=True)
         logger.info(f"[Gluvok API] Entry #{entry_id} created successfully (HTTP {response.status_code})")
         record_cloud_event("CLOUD", f"Entry #{entry_id} created: {safe_plate} @ {weight:.3f} kg")

@@ -72,8 +72,8 @@ def transmit_entry_multipart(
         -H "Idempotency-Key: <uuidv7>" \\
         -F "vehicle_number=MH12AB1234" \\   (omitted when no plate was read: janus stores null)
         -F "weight=18540.5" \\
-        -F "file=@/home/pi/captures/truck_anpr_1.jpg;type=image/jpeg" \\
-        -F "file=@/home/pi/captures/truck_aux_2.jpg;type=image/jpeg" ...
+        -F "images=@/home/pi/captures/truck_anpr_1.jpg;type=image/jpeg" \\
+        -F "images=@/home/pi/captures/truck_aux_2.jpg;type=image/jpeg" ...
     Pass idempotency_key (a UUIDv7 minted once per weighment) to replay a stored weighment safely;
     without one a fresh key is minted for this call.
     on_retry is called before each re-attempt (the cloud did not answer, or answered 408/429/5xx).
@@ -128,7 +128,7 @@ def transmit_entry_multipart(
                 logger.warning(
                     "[Gluvok API] Storage failed on remote server. Retrying without image payload..."
                 )
-                response = post(data, [("file", (filename, b"", "image/jpeg"))])
+                response = post(data, [("images", (filename, b"", "image/jpeg"))])
             return parse_cloud_response(response, safe_plate, weight)
 
     except requests.exceptions.ReadTimeout as e:
