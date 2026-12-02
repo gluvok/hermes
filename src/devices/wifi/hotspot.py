@@ -61,9 +61,10 @@ def start_emergency_hotspot(ssid: str = C_SSID, password: str = C_PASS, iface: s
     from src.devices.wifi.watchdog import notify_network_status
     notify_network_status(False)
     setup_nm_capport_config()
-    ok = start_hotspot(ssid, password, iface)
+    if not start_hotspot(ssid, password, iface):
+        return False
     dev = iface or runner.get_wifi_interface()
-    return bool(portal_service.start(ip=get_hotspot_ip(dev), iface=dev) and ok) if ok else False
+    return portal_service.start(ip=get_hotspot_ip(dev), iface=dev)
 
 
 def stop_emergency_hotspot(con_name: str = C_CON) -> bool:

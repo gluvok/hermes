@@ -6,6 +6,10 @@ import signal
 import sys
 import time
 
+from src.logger import setup_logging
+
+setup_logging("WARNING")  # before src.devices loads and logs; the CLI prints its own progress
+
 from src.config.env import required
 from src.devices.wifi import (
     DEFAULT_HOTSPOT_SSID,

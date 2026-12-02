@@ -42,3 +42,18 @@ def test_stdlib_records_are_routed_to_loguru(capsys):
     logging.getLogger("werkzeug").warning("from the stdlib")
     out = capsys.readouterr().out
     assert "WARNING" in out and "from the stdlib" in out
+
+
+def test_an_exception_log_never_prints_local_variable_values(capsys):
+    setup_logging(level="DEBUG")
+
+    def connect(password: str) -> None:
+        raise OSError("nmcli gone")
+
+    secret = "hunter2-secret"  # in a variable: the traceback quotes the source line of the call
+    try:
+        connect(secret)
+    except OSError:
+        logger.exception("tick failed")
+    out = capsys.readouterr().out
+    assert "nmcli gone" in out and "hunter2-secret" not in out

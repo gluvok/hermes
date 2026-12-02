@@ -55,4 +55,4 @@ def run_nmcli(args: list[str], timeout: float = 15.0, warn: bool = True) -> tupl
             return 1, str(e)
 
 
-__all__ = ["SIMULATION_STATE", "get_wifi_interface", "is_nmcli_available", "run_nmcli"]
+__all__ = ["SIMULATION_STATE", "get_wifi_interface", "is_nmcli_available", "run_nmcli", "sudo_prefix"]

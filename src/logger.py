@@ -53,7 +53,8 @@ def setup_logging(level: str = "INFO") -> None:
     for name, colour in _LEVEL_COLOURS.items():
         logger.level(name, color=colour)
     logger.remove()
-    logger.add(sys.stdout, level=level, format=_format, colorize=True)
+    # diagnose=False: loguru would otherwise print local variable values (passwords, the device key) in tracebacks
+    logger.add(sys.stdout, level=level, format=_format, colorize=True, diagnose=False)
     logging.basicConfig(handlers=[_InterceptHandler()], level=0, force=True)
 
 

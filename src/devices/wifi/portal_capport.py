@@ -1,4 +1,4 @@
-"""capport.py — Configures NetworkManager dnsmasq for DHCP Option 114 and wildcard DNS."""
+"""portal_capport.py — Configures NetworkManager dnsmasq for DHCP Option 114 and wildcard DNS."""
 from __future__ import annotations
 
 import subprocess
