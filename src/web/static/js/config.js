@@ -17,6 +17,7 @@ async function loadSystemConfig() {
     document.getElementById('cfg-stability-duration').value = data.stability_duration ?? 10.0;
     document.getElementById('cfg-stability-tolerance').value = data.stability_tolerance ?? 2.0;
     document.getElementById('cfg-anpr-server-url').value = data.anpr_server_url ?? '';
+    document.getElementById('cfg-anpr-crop-padding').value = data.anpr_crop_padding ?? 0;
 
     // Populate ANPR Cameras
     const anprContainer = document.getElementById('cfg-anpr-cameras-container');
@@ -112,6 +113,7 @@ async function saveSystemConfig(event) {
   const tolVal = tolInput ? parseFloat(tolInput.value) : NaN;
 
   const minWeight = parseFloat(document.getElementById('cfg-min-weight').value);
+  const cropPadding = parseInt(document.getElementById('cfg-anpr-crop-padding').value, 10);
 
   const payload = {
     ...(!isNaN(minWeight) ? { min_weight: minWeight } : {}),
@@ -122,6 +124,7 @@ async function saveSystemConfig(event) {
     anpr_camera_urls: anprUrls,
     anpr_camera_url: anprUrls.length > 0 ? anprUrls[0] : '',
     auxiliary_camera_urls: auxUrls,
+    ...(!isNaN(cropPadding) ? { anpr_crop_padding: cropPadding } : {}),
   };
 
 

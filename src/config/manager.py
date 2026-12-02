@@ -55,6 +55,8 @@ class ConfigManager:
     def anpr_camera_url(self) -> str: return self.anpr_camera_urls[0] if self.anpr_camera_urls else ""
     @property
     def auxiliary_camera_urls(self) -> list[str]: return list(self.runtime.get("auxiliary_camera_urls", cc.AUXILIARY_CAMERA_URLS))
+    @property
+    def anpr_crop_padding(self) -> int: return int(self.runtime.get("anpr_crop_padding", cc.ANPR_CROP_PADDING))
 
     def update_system_config(self, **kwargs: Any) -> None: self.runtime.update_system(**kwargs)
     def update_wifi_ssid(self, ssid: str) -> None: self.runtime.update_wifi(ssid)

@@ -68,6 +68,13 @@ def _validate_min_weight(value: Any) -> tuple[bool, str | None]:
     return (True, None) if ok else (False, "Minimum weight must be between 1 and 100000 kg.")
 
 
+def _validate_crop_padding(value: Any) -> tuple[bool, str | None]:
+    if value is None:
+        return True, None
+    ok = isinstance(value, int) and not isinstance(value, bool) and 0 <= value <= 1000
+    return (True, None) if ok else (False, "ANPR crop padding must be a whole number of pixels between 0 and 1000.")
+
+
 def validate_config_payload(data: dict[str, Any]) -> tuple[bool, str | None]:
     for key in IMMUTABLE_FIELDS:
         if key in data:
@@ -81,6 +88,9 @@ def validate_config_payload(data: dict[str, Any]) -> tuple[bool, str | None]:
     ok_stab, err_stab = _validate_stability(data.get("stability_duration"), data.get("stability_tolerance"))
     if not ok_stab:
         return False, err_stab
+    ok_pad, err_pad = _validate_crop_padding(data.get("anpr_crop_padding"))
+    if not ok_pad:
+        return False, err_pad
     single = data.get("anpr_camera_url")
     if single is not None and not is_valid_url(str(single)):
         return False, f"Invalid camera URL: {single}"

@@ -50,6 +50,7 @@ def get_config():
         "anpr_camera_url": config.anpr_camera_url,
         "anpr_camera_urls": config.anpr_camera_urls,
         "auxiliary_camera_urls": config.auxiliary_camera_urls,
+        "anpr_crop_padding": config.anpr_crop_padding,
         "anpr_server_url": config.anpr_server_url,
     }), 200
 
@@ -79,6 +80,7 @@ def post_config():
         anpr_camera_url=data.get("anpr_camera_url"),
         anpr_camera_urls=data.get("anpr_camera_urls"),
         auxiliary_camera_urls=data.get("auxiliary_camera_urls"),
+        anpr_crop_padding=data.get("anpr_crop_padding"),
     )
 
     _apply_uart_config_changes(

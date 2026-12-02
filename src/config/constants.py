@@ -19,7 +19,7 @@ CLOUD_RETRY_AFTER_MAX_S = 60  # janus sends <=60 s; never park an upload thread 
 CLOUD_MAX_IMAGES = 3  # janus ingest rejects more than 3 `images` parts
 CLOUD_MAX_IMAGE_BYTES = 1_000_000  # janus rejects any photo over 1 MB
 CLOUD_AUTH_ALERT_THRESHOLD = 3  # consecutive 401/403 replies before /api/status flags auth_failing
-OUTBOX_MAX_ROWS = 500  # ~250 KB per weighment: bounds the outbox near 125 MB of SD card
+OUTBOX_MAX_ROWS = 500  # up to 3 photos of ~300-600 KB each per weighment: bounds the outbox near 500-900 MB of SD card
 OUTBOX_DRAIN_INTERVAL_S = 30.0
 
 DEFAULT_DB_PATH = "data/hermes.db"

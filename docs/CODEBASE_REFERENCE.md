@@ -46,7 +46,7 @@ Constants: `INTER_CHAR_TIMEOUT_S=0.3`, `MAX_BUFFER_LEN=256`, `SCALE_TIMEOUT=0.05
   - `trigger_mid_stability_fleet_capture()`, `on_weight_stabilized(weight)`: start `FleetCapture_<id>`; `on_weight_stabilized` also starts `ANPRLoop_<id>` (captures at 0 s, 1 s, ... 5 s).
   - `check_session_progress()` cancels Argus requests still queued when it finalizes.
   - `check_session_progress()`: after 5 s post-stability, marks completed and returns the package.
-  - Package keys: `session_id`, `weight`, `anpr_plate`, `camera_snapshots`, `total_anpr_samples`, `total_anpr_frames`, `anpr_status_counts`, `timestamp`. The last 5 frames per ANPR camera are kept as a fallback for a missing fleet snapshot. When the session completes, `_select_anpr_box_candidate` picks the latest boxed frame matching the final plate (else the latest boxed frame) and `crop_image_bytes` crops it to become that camera's `anpr_N` snapshot. With no boxed frame the snapshot stays uncropped.
+  - Package keys: `session_id`, `weight`, `anpr_plate`, `camera_snapshots`, `total_anpr_samples`, `total_anpr_frames`, `anpr_status_counts`, `timestamp`. The last 5 frames per ANPR camera are kept as a fallback for a missing fleet snapshot. When the session completes, `_select_anpr_box_candidate` picks the latest boxed frame matching the final plate (else the latest boxed frame) and `square_crop_jpeg` cuts the padded square around the box to become that camera's `anpr_N` snapshot. With no boxed frame the snapshot is the centred square of the frame.
   - `reset_session()`: stops threads and clears state.
 - **`stability.py`**: `ScaleStabilityMachine` (singleton `scale_state_machine`). States `SCALE_IDLE`, `SCALE_STABILIZING`, `SCALE_STABLE_RECORDED`. `process_new_weight`, `set_network_status`, `abort_offline_session`, `_trigger_upload`, `_transmit_online_weighment`. Mints one `Idempotency-Key` per weighment; with `config.offline_queue_enabled` a failed upload is queued in the outbox, otherwise (and for a rejected entry) it calls `record_unsent_weighment()`. With `config.offline_queue_enabled`, `set_network_status(False)` no longer aborts the session and weights are still processed offline; `_trigger_upload` queues the finished package. The offline-to-online edge calls `wake_outbox_drain()`.
 - **`outbox/`**: SQLite outbox for failed uploads (`upload_outbox`, `upload_outbox_images`). `store.py`: `enqueue`, `next_row`, `remove`, `note_attempt`. `drain.py`: `drain_once` (drops a row on `is_validation_rejection`), `start_outbox_drain`, `stop_outbox_drain`, `wake_outbox_drain`. The drain loop skips a cycle while offline. Every change of the queue size is published to telemetry and to `led_controller.set_pending`. Bounded by `OUTBOX_MAX_ROWS`.
@@ -57,7 +57,7 @@ Constants: `INTER_CHAR_TIMEOUT_S=0.3`, `MAX_BUFFER_LEN=256`, `SCALE_TIMEOUT=0.05
 ## `src/devices/`
 
 - **`scale/`** (`reader.py`, `parser.py`): `ScaleUARTReader` (singleton via `get_uart_reader()`): `start`, `stop`, `restart`, `is_alive`. Packets end at CR, LF, STX, ETX, 256 bytes, or 300 ms of silence. Weight is read as `\d{3,6}MN` first, then as any signed number.
-- **`camera.py`**: `fetch_image_bytes(url)` (HTTP GET, or one PyAV RTSP frame encoded at JPEG 85), `capture_anpr_snapshots()` (1-based indexes), `capture_all_camera_snapshots()` (labels `anpr_N`, `aux_N`), `log_camera_fleet()`. All logging masks `user:pass@`. TLS verification is off for HTTP snapshots because LAN cameras use self-signed certificates.
+- **`camera.py`**: `fetch_image_bytes(url)` (HTTP GET as received, or one PyAV RTSP frame as lossless PNG), `capture_anpr_snapshots()` (1-based indexes), `capture_all_camera_snapshots()` (labels `anpr_N`, `aux_N`), `log_camera_fleet()`. All logging masks `user:pass@`. TLS verification is off for HTTP snapshots because LAN cameras use self-signed certificates.
 - **`led/`**: `colors.py`, `driver.py` (GPIO or mock), `controller.py` (`led_controller`: `set_idle`, `set_active`, `set_network_status`, `set_pending`, `trigger_recorded`, `startup_test`, `cleanup`). `set_upload_retrying` is called by the upload client before each re-attempt. The colour is resolved by priority: magenta, red, blue, yellow, cyan, green. With `config.offline_queue_enabled`, `set_active` goes red offline and `set_network_status(False)` leaves an active session red.
 - **`wifi/`** (package):
 
@@ -86,9 +86,9 @@ Constants: `INTER_CHAR_TIMEOUT_S=0.3`, `MAX_BUFFER_LEN=256`, `SCALE_TIMEOUT=0.05
 
 ## `src/services/image_compressor.py`
 
-`compress_image_bytes(bytes, max_dim=1920, quality=75)`: downscale (Pillow, EXIF orientation applied), then JPEG at quality 75 with optimization. Returns the input on decode or encode failure.
+`square_box(box, padding, w, h)`: the 1:1 region to cut. With a box: its longer edge plus `padding` on every side, centred on the box, kept inside the frame where it fits and otherwise extending past it. Without a usable box: the centred `min(w, h)` square.
 
-`crop_image_bytes(bytes, box, quality=85)`: crops to the `(x1, y1, x2, y2)` box Argus reported, clamped to the image, then JPEG. EXIF orientation is not applied because the box is in raw pixels. Returns the input unchanged when the box is empty after clamping.
+`square_crop_jpeg(bytes, box=None, padding=0, quality=85)`: crops to `square_box` (area past the frame is black) and encodes it once as an optimized JPEG, without scaling. EXIF orientation is not applied because the box is in raw pixels. Returns the input unchanged when it is empty or cannot be decoded.
 
 ## `src/web/`
 
@@ -118,7 +118,7 @@ Files: `app.py` (`create_app`, security headers, error handlers), `server.py` (`
 
 ### Validation (`validation.py`)
 
-`validate_config_payload`: serial port pattern, baud list (300 to 115200), camera URL scheme and characters, `stability_duration` 1 to 60 s, `stability_tolerance` 0.1 to 50 kg.
+`validate_config_payload`: serial port pattern, baud list (300 to 115200), camera URL scheme and characters, `stability_duration` 1 to 60 s, `stability_tolerance` 0.1 to 50 kg, `anpr_crop_padding` a whole number from 0 to 1000 px.
 
 ## Scripts
 

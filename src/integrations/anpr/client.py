@@ -38,7 +38,7 @@ def send_frame_to_anpr_server(
     session: requests.Session | None = None,
     meta_out: dict[str, Any] | None = None,
 ) -> tuple[str | None, str]:
-    """Sends raw JPEG image bytes to the Argus ANPR FastAPI microservice (/recognize)."""
+    """Sends a camera frame (JPEG, or lossless PNG from RTSP) to the Argus ANPR microservice (/recognize)."""
     if meta_out is not None:
         meta_out["vehicle_box"] = None
 
@@ -52,7 +52,8 @@ def send_frame_to_anpr_server(
     )
     start_time = time.time()
     try:
-        files = {"file": ("frame.jpg", image_bytes, "image/jpeg")}
+        is_png = image_bytes.startswith(b"\x89PNG")
+        files = {"file": ("frame.png", image_bytes, "image/png") if is_png else ("frame.jpg", image_bytes, "image/jpeg")}
         response = (session or requests).post(target_url, files=files, timeout=timeout)
         elapsed_ms = (time.time() - start_time) * 1000.0
         return parse_anpr_response(response, elapsed_ms=elapsed_ms, meta_out=meta_out)

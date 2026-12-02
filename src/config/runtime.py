@@ -31,6 +31,7 @@ class RuntimeConfig:
                 "stability_duration",
                 "stability_tolerance",
                 "auxiliary_camera_urls",
+                "anpr_crop_padding",
             ):
                 if kwargs.get(k) is not None:
                     set_override(k, kwargs[k], self.db_path)

@@ -37,9 +37,8 @@ def _mask(text: object) -> str:
 
 def fetch_image_bytes(camera_url: str, timeout: float = CAMERA_TIMEOUT) -> bytes | None:
     """
-    Fetch raw JPEG image bytes from a camera URL.
-    Prefers HTTP JPEG Snapshots for low CPU/RAM footprint.
-    Falls back to on-demand PyAV RTSP single-frame capture if URL starts with 'rtsp://'.
+    Fetch image bytes from a camera URL: the camera's own snapshot over HTTP, untouched,
+    or a lossless PNG of one decoded frame when the URL starts with 'rtsp://'.
     """
     if not camera_url:
         return None
@@ -64,7 +63,7 @@ def _fetch_http_snapshot(url: str, timeout: float) -> bytes | None:
 
 
 def _fetch_rtsp_frame(rtsp_url: str, timeout: float) -> bytes | None:
-    """On-demand single frame capture from RTSP stream using PyAV (bundled FFmpeg)."""
+    """One decoded RTSP frame as a lossless PNG, so Argus and the upload crop see the camera's pixels."""
     try:
         with av.open(rtsp_url, timeout=timeout) as container:
             frame = next(container.decode(video=0), None)
@@ -72,7 +71,7 @@ def _fetch_rtsp_frame(rtsp_url: str, timeout: float) -> bytes | None:
                 logger.warning(f"[Camera] Failed to read frame from RTSP stream: {_mask(rtsp_url)}")
                 return None
             buf = io.BytesIO()
-            frame.to_image().save(buf, "JPEG", quality=85)
+            frame.to_image().save(buf, "PNG", compress_level=1)  # fastest zlib level; still lossless
             return buf.getvalue()
     except (av.FFmpegError, IndexError, OSError, ValueError) as e:
         logger.error(f"[Camera] RTSP exception for {_mask(rtsp_url)}: {_mask(e)}")
@@ -120,7 +119,7 @@ def capture_all_camera_snapshots(
     """
     Concurrently captures snapshots from all cameras (all ANPR + all Auxiliary).
     Returns a dict mapping canonical labels ('anpr_1', 'anpr_2', 'aux_1', 'aux_2', etc.)
-    to raw JPEG bytes or None.
+    to image bytes (see fetch_image_bytes) or None.
     """
     a_urls = anpr_urls if anpr_urls is not None else config.anpr_camera_urls
     x_urls = aux_urls if aux_urls is not None else config.auxiliary_camera_urls

@@ -286,6 +286,7 @@ class TestFlaskDiagnosticsApp(unittest.TestCase):
         self.assertIn("anpr_camera_urls", data)
         self.assertIn("stability_duration", data)
         self.assertIn("stability_tolerance", data)
+        self.assertEqual(data["anpr_crop_padding"], 0)
 
     @patch("src.web.blueprints.api.settings._apply_uart_config_changes")
     def test_post_api_config_success(self, _mock_uart_restart):
@@ -297,6 +298,7 @@ class TestFlaskDiagnosticsApp(unittest.TestCase):
             "stability_tolerance": 1.5,
             "anpr_camera_url": "http://192.168.1.150/snapshot",
             "auxiliary_camera_urls": ["http://192.168.1.151/snapshot"],
+            "anpr_crop_padding": 120,
         }
         res = self.client.post(
             "/api/config",
@@ -310,6 +312,8 @@ class TestFlaskDiagnosticsApp(unittest.TestCase):
         self.assertEqual(config.stability_duration, 8.0)
         self.assertEqual(config.stability_tolerance, 1.5)
         self.assertEqual(config.anpr_camera_url, "http://192.168.1.150/snapshot")
+        self.assertEqual(config.anpr_crop_padding, 120)
+        self.assertEqual(self.client.get("/api/config", headers=self.admin).get_json()["anpr_crop_padding"], 120)
 
     def test_post_api_config_with_multiple_anpr_cameras(self):
         payload = {

@@ -12,6 +12,7 @@ STABILITY_DURATION: float = 10.0
 STABILITY_TOLERANCE: float = 2.0
 ANPR_CAMERA_URLS: list[str] = []
 AUXILIARY_CAMERA_URLS: list[str] = []
+ANPR_CROP_PADDING: int = 0  # px kept around the Argus vehicle box in the square upload crop
 
 # Empty until set via Web UI (stored in SQLite); the password lives in the Wi-Fi vault
 WIFI_SSID: str = ""

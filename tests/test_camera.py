@@ -116,7 +116,7 @@ def test_rtsp_no_video_stream_returns_none(caplog):
     assert "//***@" in caplog.text
 
 
-def test_rtsp_grab_decodes_real_stream_to_jpeg(tmp_path):
+def test_rtsp_grab_decodes_real_stream_to_lossless_png(tmp_path):
     clip = tmp_path / "clip.mp4"  # local file stands in for rtsp://; same av.open/decode path
     with av.open(str(clip), "w") as out:
         stream = out.add_stream("mpeg4", rate=10)
@@ -127,9 +127,11 @@ def test_rtsp_grab_decodes_real_stream_to_jpeg(tmp_path):
                 out.mux(pkt)
         for pkt in stream.encode():
             out.mux(pkt)
-    jpeg = camera._fetch_rtsp_frame(str(clip), 3.0)
-    assert jpeg is not None and jpeg[:2] == b"\xff\xd8"
-    assert Image.open(io.BytesIO(jpeg)).size == (320, 240)
+    png = camera._fetch_rtsp_frame(str(clip), 3.0)
+    assert png is not None and png.startswith(b"\x89PNG")
+    with av.open(str(clip)) as src:
+        decoded = next(src.decode(video=0)).to_image()
+    assert Image.open(io.BytesIO(png)).tobytes() == decoded.tobytes()  # pixel-identical: no lossy step
 
 
 def test_log_camera_fleet_masks_credentials(caplog):

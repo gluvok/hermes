@@ -6,7 +6,7 @@ The two services Hermes talks to over HTTP. Import from the package (`from src.i
 
 | File | Role |
 | :--- | :--- |
-| `client.py` | Posts a JPEG to `/recognize`, alone or as a batch on a worker pool |
+| `client.py` | Posts a frame (JPEG, or PNG from RTSP) to `/recognize`, alone or as a batch on a worker pool |
 | `parsing.py` | Reads the reply: plate, status code, vehicle bounding box |
 | `consensus.py` | Picks the plate seen most often during a session |
 

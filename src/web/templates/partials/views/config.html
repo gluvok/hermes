@@ -107,6 +107,13 @@
                 <!-- Dynamically populated via loadSystemConfig() -->
               </div>
             </div>
+
+            <!-- Upload crop around the Argus vehicle box -->
+            <div class="space-y-1.5 pt-3 border-t border-border/50 max-w-xs">
+              <label class="text-xs font-medium text-foreground">ANPR Crop Padding (px)</label>
+              <input id="cfg-anpr-crop-padding" type="number" min="0" max="1000" step="10" placeholder="0" class="w-full px-3 py-2 rounded-lg bg-background border border-input font-mono text-sm focus:outline-none focus:ring-2 focus:ring-ring transition" />
+              <p class="text-xs text-muted-foreground">Extra pixels kept around the detected vehicle; the crop is always square</p>
+            </div>
           </div>
 
           <!-- Section 3: ANPR Microservice Endpoint (Compiled) -->

@@ -14,7 +14,7 @@ graph TD
     UART -->|weight| Stab[ScaleStabilityMachine]
     Stab -->|start / stable / reset| Sess[WeighbridgeSessionManager]
     Sess -->|every 1 s| Cams[Cameras: HTTP snapshot or RTSP]
-    Cams -->|JPEG| Argus[Argus /recognize]
+    Cams -->|JPEG / lossless PNG| Argus[Argus /recognize]
     Argus -->|plate or status| Sess
     Sess -->|package| Upload[CloudUpload thread]
     Upload -->|POST /api/entries/automatic| Cloud[Janus cloud]
@@ -50,9 +50,9 @@ One weighment, in order:
 
 ### Images
 
-HTTP snapshots are used as received. RTSP frames are encoded once at JPEG quality 85. Before upload, every frame is downscaled to at most 1920 px and re-encoded at quality 75 (`src/services/image_compressor.py`). The cloud client sends the bytes as is; it does not compress again.
+HTTP snapshots are used as received. RTSP frames are saved as lossless PNG (`compress_level=1`), so Argus and the upload crop see the decoded pixels; Argus receives them as `frame.png`. Before upload, every photo is cut to a 1:1 square and JPEG-encoded once at quality 85, without scaling (`src/services/image_compressor.py`). The cloud client sends the bytes as is; it does not compress again, and drops any photo over 1 MB.
 
-ANPR crop: when an Argus reply carries `results[0].vehicle_box` (`[x1, y1, x2, y2]` in pixels of the frame that was sent), the session keeps the last 5 such frames per ANPR camera. When the session completes it takes the latest frame whose plate matches the winning plate (else the latest with a box) and crops it to the box with Pillow (JPEG quality 85, then compressed as above). The box is clamped to the image and EXIF orientation is not applied first, because the box is in raw pixels. That crop becomes the camera's `anpr_N` snapshot. If there is no usable box (none sent, malformed, or empty after clamping), the camera's uncropped frame is uploaded.
+ANPR crop: when an Argus reply carries `results[0].vehicle_box` (`[x1, y1, x2, y2]` in pixels of the frame that was sent), the session keeps the last 5 such frames per ANPR camera. When the session completes it takes the latest frame whose plate matches the winning plate (else the latest with a box) and cuts a square around the box: side = the box's longer edge plus `anpr_crop_padding` px on every side, centred on the box and kept inside the frame where it fits. Where it does not fit, the square extends past the frame and that area is black, so the vehicle is never cut. EXIF orientation is not applied, because the box is in raw pixels. That crop becomes the camera's `anpr_N` snapshot. If there is no usable box (none sent, malformed, or empty after clamping to the frame), the centred `min(width, height)` square of the frame is uploaded, as for fleet snapshots.
 
 ### ANPR statuses
 
@@ -113,7 +113,7 @@ Package `src/devices/wifi/` drives NetworkManager through `nmcli` (via `sudo -n`
 | :--- | :--- | :--- |
 | `device_key` | `DEVICE_KEY` in the environment or `.env` | No |
 | `anpr_server_url` | `client_config.py` (`http://127.0.0.1:8000/recognize`) | No |
-| `min_weight`, `serial_port`, `serial_baudrate`, `stability_duration`, `stability_tolerance`, `anpr_camera_urls`, `auxiliary_camera_urls` | `runtime_config` table in `data/hermes.db`, else `client_config.py` | Yes (`POST /api/config`) |
+| `min_weight`, `serial_port`, `serial_baudrate`, `stability_duration`, `stability_tolerance`, `anpr_camera_urls`, `auxiliary_camera_urls`, `anpr_crop_padding` | `runtime_config` table in `data/hermes.db`, else `client_config.py` | Yes (`POST /api/config`) |
 | `wifi_ssid` | `runtime_config` | Yes (`POST /api/wifi`) |
 | Wi-Fi passwords | `wifi_networks` table (the vault) in `data/hermes.db` | Yes (`POST /api/wifi`) |
 

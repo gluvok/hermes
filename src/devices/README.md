@@ -5,7 +5,7 @@ Everything physical: the scale, the cameras, the status LED and the Wi-Fi radio.
 | Path | Role |
 | :--- | :--- |
 | `scale/` | `reader.py`: `ScaleUARTReader`, the thread that owns the serial port and buffers packets. `parser.py`: reads the weight out of one packet |
-| `camera.py` | Grabs one JPEG per camera over HTTP or RTSP |
+| `camera.py` | Grabs one frame per camera: the HTTP snapshot as received, or a lossless PNG from RTSP |
 | `led/` | The RGB status LED |
 | `wifi/` | Connectivity watchdog, fallback hotspot and captive portal, all through `nmcli` |
 

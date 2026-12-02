@@ -54,3 +54,14 @@ def test_accepts_serial_devices(port):
 )
 def test_rejects_non_serial_paths(port):
     assert validate_config_payload({"serial_port": port})[0] is False
+
+
+@pytest.mark.parametrize("padding", [0, 150, 1000])
+def test_accepts_crop_padding_in_range(padding):
+    assert validate_config_payload({"anpr_crop_padding": padding}) == (True, None)
+
+
+@pytest.mark.parametrize("padding", [-1, 1001, 12.5, "100", True])
+def test_rejects_crop_padding_out_of_range_or_not_int(padding):
+    ok, err = validate_config_payload({"anpr_crop_padding": padding})
+    assert not ok and err is not None and "padding" in err

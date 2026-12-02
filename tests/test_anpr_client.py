@@ -56,6 +56,17 @@ class TestANPRClient(unittest.TestCase):
         self.assertIn("file", kwargs["files"])
 
     @patch("src.integrations.anpr.client.requests.post")
+    def test_send_frame_labels_png_and_jpeg_uploads(self, mock_post):
+        mock_post.return_value = MagicMock(status_code=200, json=MagicMock(return_value={"results": []}))
+        for data, name, mime in (
+            (b"\x89PNG\r\n\x1a\nrest", "frame.png", "image/png"),
+            (b"\xff\xd8\xff\xe0rest", "frame.jpg", "image/jpeg"),
+        ):
+            with self.subTest(name=name):
+                send_frame_to_anpr_server(data, server_url="http://127.0.0.1:8000/recognize")
+                self.assertEqual(mock_post.call_args.kwargs["files"]["file"], (name, data, mime))
+
+    @patch("src.integrations.anpr.client.requests.post")
     def test_send_frame_argus_empty_results(self, mock_post):
         mock_response = MagicMock()
         mock_response.status_code = 200

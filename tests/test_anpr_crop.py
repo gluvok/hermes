@@ -36,7 +36,7 @@ class TestAnprVehicleCrop(unittest.TestCase):
     def _stabilize(self, weight: float) -> None:
         self.sm.on_weight_stabilized(weight)
         self.sm._post_stability_start_time = 0.0
-        # The background fleet capture must finish before a test patches compress_image_bytes.
+        # The background fleet capture must finish before a test patches square_crop_jpeg.
         thread = self.sm._fleet_snapshot_thread
         assert thread is not None
         thread.join(timeout=2.0)
@@ -64,24 +64,22 @@ class TestAnprVehicleCrop(unittest.TestCase):
         self._stabilize(35000.0)
 
         with (
+            patch("src.core.session.packaging.config") as mock_config,
             patch(
-                "src.core.session.packaging.crop_image_bytes",
-                side_effect=lambda data, box: b"cropped:" + data + f":{box}".encode(),
+                "src.core.session.packaging.square_crop_jpeg",
+                side_effect=lambda data, box, padding: b"cropped:" + data + f":{box}:{padding}".encode(),
             ) as mock_crop,
-            patch(
-                "src.core.session.packaging.compress_image_bytes",
-                side_effect=lambda data: b"compressed:" + data if data else None,
-            ),
         ):
+            mock_config.anpr_crop_padding = 40
             pkg = self.sm.check_session_progress()
 
         self.assertIsNotNone(pkg)
         assert pkg is not None
         self.assertEqual(pkg["anpr_plate"], "MH12AB1234")
-        mock_crop.assert_called_once_with(b"frame_latest_match", (20, 20, 200, 200))
+        mock_crop.assert_called_once_with(b"frame_latest_match", (20, 20, 200, 200), 40)
         self.assertEqual(
             pkg["camera_snapshots"]["anpr_1"],
-            b"compressed:cropped:frame_latest_match:(20, 20, 200, 200)",
+            b"cropped:frame_latest_match:(20, 20, 200, 200):40",
         )
         # aux cameras remain uncropped
         self.assertEqual(pkg["camera_snapshots"]["aux_1"], b"uncropped_fleet_aux_1")
@@ -102,22 +100,16 @@ class TestAnprVehicleCrop(unittest.TestCase):
 
         self._stabilize(28000.0)
 
-        with (
-            patch(
-                "src.core.session.packaging.crop_image_bytes",
-                side_effect=lambda data, box: b"cropped:" + data,
-            ) as mock_crop,
-            patch(
-                "src.core.session.packaging.compress_image_bytes",
-                side_effect=lambda data: data,
-            ),
-        ):
+        with patch(
+            "src.core.session.packaging.square_crop_jpeg",
+            side_effect=lambda data, box, padding: b"cropped:" + data,
+        ) as mock_crop:
             pkg = self.sm.check_session_progress()
 
         self.assertIsNotNone(pkg)
         assert pkg is not None
         self.assertEqual(pkg["anpr_plate"], "NO_PLATE_DETECTED")
-        mock_crop.assert_called_once_with(b"frame_2", (15, 15, 150, 150))
+        mock_crop.assert_called_once_with(b"frame_2", (15, 15, 150, 150), 0)
         self.assertEqual(pkg["camera_snapshots"]["anpr_1"], b"cropped:frame_2")
 
     def test_falls_back_to_uncropped_fleet_snapshot_when_box_missing(self):
@@ -135,7 +127,7 @@ class TestAnprVehicleCrop(unittest.TestCase):
 
         self._stabilize(31000.0)
 
-        with patch("src.core.session.packaging.crop_image_bytes") as mock_crop:
+        with patch("src.core.session.packaging.square_crop_jpeg") as mock_crop:
             pkg = self.sm.check_session_progress()
 
         self.assertIsNotNone(pkg)

@@ -8,7 +8,7 @@ Architecture: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Module reference: [d
 
 **Weighing offline needs the queue.** By default the scale is ignored and any active session is aborted while Wi-Fi is down. With `HERMES_OFFLINE_QUEUE=1` the session carries on, the LED stays red until it ends, and the finished weighment goes to the outbox. `scripts/deploy.py` forwards the variable to the Pi when it is set in your local shell.
 
-**ANPR snapshots are cropped.** If Argus returns `results[0].vehicle_box` (`[x1, y1, x2, y2]`), the ANPR snapshot is cropped to that box before upload. Without a box, the full frame is uploaded.
+**Uploaded photos are square crops.** If Argus returns `results[0].vehicle_box` (`[x1, y1, x2, y2]`), the ANPR snapshot is cropped to a 1:1 square around that box, plus the padding set on the config page (ANPR Crop Padding, px). Without a box, the centred square of the frame is uploaded. Each photo is JPEG-encoded once at quality 85, at full resolution.
 
 ## Requirements
 

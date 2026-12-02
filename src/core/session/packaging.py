@@ -9,10 +9,11 @@ from typing import Any
 
 from loguru import logger
 
+from src.config import config
 from src.core.session.state import BoxCandidate, SessionSnapshot, SessionState
 from src.core.telemetry import record_system_event, record_weighment_result
 from src.integrations.anpr import get_highest_frequency_plate
-from src.services.image_compressor import compress_image_bytes, crop_image_bytes
+from src.services.image_compressor import square_crop_jpeg
 
 
 class Packaging(SessionState):
@@ -56,18 +57,18 @@ class Packaging(SessionState):
 
 
 def _collect_images(snap: SessionSnapshot, plate: str) -> dict[str, bytes | None]:
-    """Fleet snapshots, with each ANPR camera's photo cropped to its vehicle box where Argus gave one."""
+    """Fleet snapshots, with each ANPR camera's photo square-cropped around its vehicle box where Argus gave one."""
     images: dict[str, bytes | None] = dict(snap.fleet_snapshots)
     for cam_idx, candidates in snap.box_candidates.items():
         vehicle_box, frame_bytes = _select_anpr_box_candidate(candidates, plate)
-        cropped = crop_image_bytes(frame_bytes, vehicle_box)
+        cropped = square_crop_jpeg(frame_bytes, vehicle_box, config.anpr_crop_padding)
         if cropped:
-            images[f"anpr_{cam_idx}"] = compress_image_bytes(cropped)
+            images[f"anpr_{cam_idx}"] = cropped
 
     for cam_idx, frames in snap.frame_buffers.items():
         label = f"anpr_{cam_idx}"
         if not images.get(label) and frames:
-            images[label] = compress_image_bytes(frames[-1])
+            images[label] = square_crop_jpeg(frames[-1])
     return images
 
 

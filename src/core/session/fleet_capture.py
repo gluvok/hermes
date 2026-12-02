@@ -9,7 +9,7 @@ from loguru import logger
 
 from src.core.session.state import SessionPhase, SessionState
 from src.devices.camera import capture_all_camera_snapshots
-from src.services.image_compressor import compress_image_bytes
+from src.services.image_compressor import square_crop_jpeg
 
 
 class FleetCapture(SessionState):
@@ -48,7 +48,7 @@ class FleetCapture(SessionState):
             snapshots = capture_all_camera_snapshots()
             compressed: dict[str, bytes | None] = {}
             for label, img_bytes in snapshots.items():
-                compressed[label] = compress_image_bytes(img_bytes) if img_bytes else None
+                compressed[label] = square_crop_jpeg(img_bytes) if img_bytes else None
             with self._lock:
                 target.update(compressed)
             logger.info(f"[Session {session_id}] {len(compressed)} fleet snapshots captured and compressed in RAM.")
