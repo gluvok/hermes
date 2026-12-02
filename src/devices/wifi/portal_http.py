@@ -36,12 +36,12 @@ class CaptiveHTTPServer:
             try:
                 self._server = PortalThreadingHTTPServer(("0.0.0.0", self.port), CaptivePortalHandler)
                 break
-            except (OSError, PermissionError): kill_stale_portal_listeners(self.port)
+            except OSError: kill_stale_portal_listeners(self.port)
         if not self._server:
             try:
                 self._server = PortalThreadingHTTPServer(("0.0.0.0", 8088), CaptivePortalHandler)
                 self.port = 8088
-            except (OSError, PermissionError) as e:
+            except OSError as e:
                 logger.error("Failed binding fallback port 8088: %s", e)
                 return False
 

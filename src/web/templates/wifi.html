@@ -110,7 +110,7 @@
         <div id="login-error" class="alert-box error" style="margin-bottom:14px;margin-top:0"></div>
         <button type="submit" id="login-btn" class="btn-primary" style="width:100%">Sign In</button>
       </form>
-      <div class="modal-footer">NetworkManager (nmcli) engine • Cryptographic session token</div>
+      <div class="modal-footer">NetworkManager (nmcli) engine • Superadmin credentials required</div>
     </div>
   </div>
 
@@ -194,10 +194,10 @@
   </div>
 
   <script>
-    let authToken = sessionStorage.getItem('hermes_token') || '';
+    let adminAuth = sessionStorage.getItem('hermes_admin') || '';
 
     function checkAuth() {
-      if (authToken) {
+      if (adminAuth) {
         unlockAdmin();
       } else {
         lockAdmin();
@@ -217,8 +217,8 @@
     }
 
     function lockAdmin() {
-      authToken = '';
-      sessionStorage.removeItem('hermes_token');
+      adminAuth = '';
+      sessionStorage.removeItem('hermes_admin');
       document.getElementById('admin-login-overlay').classList.remove('hidden');
       document.getElementById('wifi-panel').classList.add('panel-locked');
       const badge = document.getElementById('auth-status-badge');
@@ -238,15 +238,13 @@
       btn.textContent = 'Authenticating...';
       err.classList.add('hidden');
       try {
-        const res = await fetch('/api/login', {
-          method: 'POST',
-          headers: {'Content-Type': 'application/json'},
-          body: JSON.stringify({userid: user, password: pwd})
-        });
-        const data = await res.json();
-        if (res.ok && data.success && data.token) {
-          authToken = data.token;
-          sessionStorage.setItem('hermes_token', authToken);
+        // No login endpoint: the credentials are checked on every request. Verify them on a protected one.
+        const candidate = btoa(unescape(encodeURIComponent(user + ':' + pwd)));
+        const res = await fetch('/api/wifi/saved', {headers: {'Authorization': 'Basic ' + candidate}});
+        const data = res.ok ? {} : await res.json().catch(() => ({}));
+        if (res.ok) {
+          adminAuth = candidate;
+          sessionStorage.setItem('hermes_admin', adminAuth);
           unlockAdmin();
         } else {
           err.classList.remove('hidden');
@@ -321,7 +319,7 @@
 
     async function loadStatus() {
       try {
-        const res = await fetch('/api/status', authToken ? {headers: {'X-Auth-Token': authToken}} : {});
+        const res = await fetch('/api/status', adminAuth ? {headers: {'Authorization': 'Basic ' + adminAuth}} : {});
         const data = await res.json();
         const pill = document.getElementById('status-pill');
         if (data.connected) {
@@ -368,7 +366,7 @@
         const timeout = setTimeout(() => ctrl.abort(), 65000);
         const res = await fetch('/api/wifi', {
           method: 'POST',
-          headers: {'Content-Type': 'application/json', 'X-Auth-Token': authToken},
+          headers: {'Content-Type': 'application/json', 'Authorization': 'Basic ' + adminAuth},
           body: JSON.stringify({ssid, password}),
           signal: ctrl.signal
         });
@@ -400,7 +398,7 @@
       try {
         const res = await fetch('/api/wifi/clear', {
           method: 'POST',
-          headers: {'X-Auth-Token': authToken}
+          headers: {'Authorization': 'Basic ' + adminAuth}
         });
         if (res.status === 401) {
           lockAdmin();

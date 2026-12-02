@@ -25,6 +25,7 @@ class RuntimeConfig:
     def update_system(self, **kwargs: Any) -> None:
         with self._lock:
             for k in (
+                "min_weight",
                 "serial_port",
                 "serial_baudrate",
                 "stability_duration",

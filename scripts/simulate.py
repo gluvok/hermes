@@ -23,8 +23,10 @@ import sys
 import tempfile
 import threading
 import time
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from typing import Any
 from unittest.mock import patch
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -121,6 +123,203 @@ def _serve(world: World) -> str:
     return f"http://127.0.0.1:{server.server_address[1]}"
 
 
+def _configure_hermes(base: str, world: World, realtime: bool) -> None:
+    """Points Hermes at the stand-in services and, unless realtime, shortens its timings."""
+    from PIL import Image
+
+    from src.config import client_config, config, constants
+    from src.config.runtime import RuntimeConfig
+    from src.core.outbox import drain, store
+    from src.core.session import anpr_sampling, manager
+    from src.integrations.gluvok import client
+
+    buf = io.BytesIO()
+    Image.effect_noise((320, 240), 64).convert("RGB").save(buf, "JPEG")
+    world.jpeg = buf.getvalue()
+
+    # Keep the simulation out of data/hermes.db.
+    db = os.path.join(tempfile.mkdtemp(prefix="hermes-sim-"), "hermes.db")
+    config.runtime = RuntimeConfig(db)
+    patch.object(store, "get_config_db_path", lambda _override=None: db).start()
+    client_config.ANPR_SERVER_URL = f"{base}/recognize"
+    client_config.ANPR_CAMERA_URLS = [f"{base}/cam/anpr_1.jpg"]
+    client_config.AUXILIARY_CAMERA_URLS = [f"{base}/cam/aux_1.jpg"]
+    if realtime:
+        return
+    client_config.STABILITY_DURATION = 1.0
+    manager.POST_STABILITY_DURATION = 0.5
+    anpr_sampling.POST_STABILITY_DURATION = 0.5
+    anpr_sampling.ANPR_CAPTURE_INTERVAL = 0.2
+    constants.LED_CLOUD_SUCCESS_DURATION = 1.0
+    drain.OUTBOX_DRAIN_INTERVAL_S = 0.5
+    client._RETRY = client._RETRY.new(backoff_factor=0.1)
+
+
+class LedRecorder:
+    """Stands in for the GPIO driver and keeps every colour change with its time."""
+
+    def __init__(self) -> None:
+        self.start = time.monotonic()
+        self.changes: list[tuple[float, str]] = []
+
+    def set_rgb(self, red: int, green: int, blue: int) -> None:
+        from src.devices.led import LEDColor
+
+        name = LEDColor((red, green, blue)).name
+        if not self.changes or self.changes[-1][1] != name:
+            self.changes.append((time.monotonic() - self.start, name))
+            print(f"  {self.changes[-1][0]:6.1f}s  LED {name}", flush=True)
+
+    def close(self) -> None:
+        pass
+
+
+def _led_recorder() -> Any:
+    """A LedRecorder the controller accepts as its driver. Built late: Hermes is imported only after the env is set."""
+    from src.devices.led import LEDHardwareDriver
+
+    class Recorder(LedRecorder, LEDHardwareDriver):  # LedRecorder.__init__ wins, so no GPIO pin is opened
+        pass
+
+    return Recorder()
+
+
+@dataclass
+class Sim:
+    """What a scenario drives (the weight, the network, the cloud) and what it waits on."""
+
+    world: World
+    leds: LedRecorder
+    realtime: bool
+    weight: int = 0
+
+    def start_feeder(self) -> None:
+        """The indicator streams a packet every 50 ms, through the real parser."""
+        from src.devices.scale import handle_scale_char
+
+        def feed() -> None:
+            while True:
+                handle_scale_char(f"{self.weight:05d}MN\r")
+                time.sleep(0.05)
+
+        threading.Thread(target=feed, daemon=True).start()
+
+    def wait(self, what: str, done: Callable[[], bool]) -> None:
+        deadline = time.monotonic() + (120 if self.realtime else 20)
+        while not done():
+            if time.monotonic() > deadline:
+                raise TimeoutError(f"timed out waiting for {what}")
+            time.sleep(0.02)
+
+    def led(self, colour: str) -> None:
+        self.wait(f"LED {colour}", lambda: self.leds.changes[-1][1] == colour)
+
+    def step(self, text: str) -> None:
+        print(f"  {time.monotonic() - self.leds.start:6.1f}s  {text}", flush=True)
+
+    def network(self, online: bool) -> None:
+        from src.devices.wifi.watchdog import notify_network_status
+
+        notify_network_status(online)
+
+
+def _play_online(sim: Sim) -> None:
+    sim.step(f"truck drives on: {TRUCK_KG} kg")
+    sim.weight = TRUCK_KG
+    sim.led("BLUE")
+    sim.step("truck leaves")
+    sim.weight = 0
+    sim.led("GREEN")
+
+
+def _play_no_plate(sim: Sim) -> None:
+    sim.world.plate = None
+    _play_online(sim)
+
+
+def _play_server_down(sim: Sim) -> None:
+    from src.core.telemetry import get_unsent_weighment_count
+
+    sim.world.cloud_up = False
+    sim.step(f"cloud goes down; truck drives on: {TRUCK_KG} kg")
+    sim.weight = TRUCK_KG
+    sim.led("MAGENTA")
+    sim.wait("the retries to run out", lambda: get_unsent_weighment_count() == 1)
+    sim.step("retries used up, weighment lost; truck leaves")
+    sim.weight = 0
+    sim.led("GREEN")
+
+
+def _play_server_down_queue(sim: Sim) -> None:
+    sim.world.cloud_up = False
+    sim.step(f"cloud goes down; truck drives on: {TRUCK_KG} kg")
+    sim.weight = TRUCK_KG
+    sim.led("MAGENTA")
+    sim.led("BLUE")
+    sim.step("queued, truck released; truck leaves")
+    sim.weight = 0
+    sim.led("CYAN")
+    sim.step("cloud comes back")
+    sim.world.cloud_up = True
+    sim.led("GREEN")
+
+
+def _play_offline(sim: Sim) -> None:
+    sim.step("Wi-Fi drops")
+    sim.network(False)
+    sim.led("YELLOW")
+    sim.step(f"truck drives on: {TRUCK_KG} kg (ignored)")
+    sim.weight = TRUCK_KG
+    time.sleep(20 if sim.realtime else 3)
+    sim.weight = 0
+    sim.step("truck leaves; Wi-Fi returns")
+    sim.network(True)
+    sim.led("GREEN")
+
+
+def _play_offline_queue(sim: Sim) -> None:
+    sim.step("Wi-Fi drops")
+    sim.network(False)
+    sim.led("YELLOW")
+    sim.step(f"truck drives on: {TRUCK_KG} kg")
+    sim.weight = TRUCK_KG
+    sim.led("BLUE")
+    sim.step("queued, truck released; truck leaves")
+    sim.weight = 0
+    sim.led("YELLOW")
+    sim.step("Wi-Fi returns")
+    sim.network(True)
+    sim.led("GREEN")
+
+
+PLAYS: dict[str, Callable[[Sim], None]] = {
+    "online": _play_online,
+    "no-plate": _play_no_plate,
+    "server-down": _play_server_down,
+    "server-down-queue": _play_server_down_queue,
+    "offline": _play_offline,
+    "offline-queue": _play_offline_queue,
+}
+
+
+def _check_result(scenario: Scenario, sim: Sim) -> bool:
+    from src.core.telemetry import get_unsent_weighment_count
+
+    for entry in sim.world.entries:
+        print(f"          cloud received {entry}")
+    got = (
+        tuple(colour for _, colour in sim.leds.changes),
+        tuple(e["vehicle_number"] for e in sim.world.entries),
+        get_unsent_weighment_count(),
+    )
+    want = (scenario.leds, scenario.entries, scenario.lost)
+    if got != want:
+        print(f"  FAIL  expected (LEDs, entries, lost) {want}\n        got                        {got}")
+        return False
+    print("  PASS")
+    return True
+
+
 def _run(name: str, realtime: bool) -> bool:
     """Plays one scenario in this process. The environment must be set before Hermes is imported."""
     scenario = SCENARIOS[name]
@@ -131,157 +330,27 @@ def _run(name: str, realtime: bool) -> bool:
         SUPERADMIN_PASS="simulator", HERMES_HOTSPOT_PASS="simulator",
     )
     sys.path.insert(0, REPO)  # import Hermes only now: it reads the environment at import
+    _configure_hermes(base, world, realtime)
 
-    from PIL import Image
-
-    from src.config import client_config, config, constants
-    from src.config.runtime import RuntimeConfig
     from src.core import outbox
-    from src.core.outbox import drain, store
-    from src.core.session import anpr_sampling, manager
-    from src.core.telemetry import get_outbox_pending, get_unsent_weighment_count
+    from src.core.telemetry import get_outbox_pending
     from src.devices import led_controller
-    from src.devices.led import LEDColor, LEDHardwareDriver
-    from src.devices.scale import handle_scale_char
-    from src.devices.wifi.watchdog import notify_network_status
-    from src.integrations.gluvok import client
 
-    buf = io.BytesIO()
-    Image.effect_noise((320, 240), 64).convert("RGB").save(buf, "JPEG")
-    world.jpeg = buf.getvalue()
-
-    # Keep the simulation out of data/hermes.db and point Hermes at the stand-in services.
-    db = os.path.join(tempfile.mkdtemp(prefix="hermes-sim-"), "hermes.db")
-    config.runtime = RuntimeConfig(db)
-    patch.object(store, "get_config_db_path", lambda _override=None: db).start()
-    client_config.ANPR_SERVER_URL = f"{base}/recognize"
-    client_config.ANPR_CAMERA_URLS = [f"{base}/cam/anpr_1.jpg"]
-    client_config.AUXILIARY_CAMERA_URLS = [f"{base}/cam/aux_1.jpg"]
-    if not realtime:
-        client_config.STABILITY_DURATION = 1.0
-        manager.POST_STABILITY_DURATION = 0.5
-        anpr_sampling.POST_STABILITY_DURATION = 0.5
-        anpr_sampling.ANPR_CAPTURE_INTERVAL = 0.2
-        constants.LED_CLOUD_SUCCESS_DURATION = 1.0
-        drain.OUTBOX_DRAIN_INTERVAL_S = 0.5
-        client._RETRY = client._RETRY.new(backoff_factor=0.1)
-
-    class LedRecorder(LEDHardwareDriver):
-        """Stands in for the GPIO driver and keeps every colour change with its time."""
-
-        def __init__(self) -> None:  # no GPIO: the parent's __init__ would open the pins
-            self.start = time.monotonic()
-            self.changes: list[tuple[float, str]] = []
-
-        def set_rgb(self, red: int, green: int, blue: int) -> None:
-            name = LEDColor((red, green, blue)).name
-            if not self.changes or self.changes[-1][1] != name:
-                self.changes.append((time.monotonic() - self.start, name))
-                print(f"  {self.changes[-1][0]:6.1f}s  LED {name}", flush=True)
-
-        def close(self) -> None:
-            pass
-
-    leds = LedRecorder()
+    leds = _led_recorder()
+    sim = Sim(world, leds, realtime)
     led_controller.driver = leds
     led_controller.set_idle()
     if scenario.queue:
         outbox.start_outbox_drain()
-
-    weight = [0]
-
-    def feed() -> None:  # the indicator streams a packet every 50 ms, through the real parser
-        while True:
-            handle_scale_char(f"{weight[0]:05d}MN\r")
-            time.sleep(0.05)
-
-    threading.Thread(target=feed, daemon=True).start()
-
-    def wait(what: str, done) -> None:
-        deadline = time.monotonic() + (120 if realtime else 20)
-        while not done():
-            if time.monotonic() > deadline:
-                raise TimeoutError(f"timed out waiting for {what}")
-            time.sleep(0.02)
-
-    def led(colour: str) -> None:
-        wait(f"LED {colour}", lambda: leds.changes[-1][1] == colour)
-
-    def step(text: str) -> None:
-        print(f"  {time.monotonic() - leds.start:6.1f}s  {text}", flush=True)
+    sim.start_feeder()
 
     try:
-        if name in ("online", "no-plate"):
-            world.plate = None if name == "no-plate" else PLATE
-            step(f"truck drives on: {TRUCK_KG} kg")
-            weight[0] = TRUCK_KG
-            led("BLUE")
-            step("truck leaves")
-            weight[0] = 0
-            led("GREEN")
-        elif name == "server-down":
-            world.cloud_up = False
-            step(f"cloud goes down; truck drives on: {TRUCK_KG} kg")
-            weight[0] = TRUCK_KG
-            led("MAGENTA")
-            wait("the retries to run out", lambda: get_unsent_weighment_count() == 1)
-            step("retries used up, weighment lost; truck leaves")
-            weight[0] = 0
-            led("GREEN")
-        elif name == "server-down-queue":
-            world.cloud_up = False
-            step(f"cloud goes down; truck drives on: {TRUCK_KG} kg")
-            weight[0] = TRUCK_KG
-            led("MAGENTA")
-            led("BLUE")
-            step("queued, truck released; truck leaves")
-            weight[0] = 0
-            led("CYAN")
-            step("cloud comes back")
-            world.cloud_up = True
-            led("GREEN")
-        elif name == "offline":
-            step("Wi-Fi drops")
-            notify_network_status(False)
-            led("YELLOW")
-            step(f"truck drives on: {TRUCK_KG} kg (ignored)")
-            weight[0] = TRUCK_KG
-            time.sleep(3 if not realtime else 20)
-            weight[0] = 0
-            step("truck leaves; Wi-Fi returns")
-            notify_network_status(True)
-            led("GREEN")
-        elif name == "offline-queue":
-            step("Wi-Fi drops")
-            notify_network_status(False)
-            led("YELLOW")
-            step(f"truck drives on: {TRUCK_KG} kg")
-            weight[0] = TRUCK_KG
-            led("BLUE")
-            step("queued, truck released; truck leaves")
-            weight[0] = 0
-            led("YELLOW")
-            step("Wi-Fi returns")
-            notify_network_status(True)
-            led("GREEN")
-        wait("the queue to empty", lambda: get_outbox_pending() == 0)
+        PLAYS[name](sim)
+        sim.wait("the queue to empty", lambda: get_outbox_pending() == 0)
     except TimeoutError as exc:
         print(f"  FAIL  {exc}")
         return False
-
-    for entry in world.entries:
-        print(f"          cloud received {entry}")
-    got = (
-        tuple(colour for _, colour in leds.changes),
-        tuple(e["vehicle_number"] for e in world.entries),
-        get_unsent_weighment_count(),
-    )
-    want = (scenario.leds, scenario.entries, scenario.lost)
-    if got != want:
-        print(f"  FAIL  expected (LEDs, entries, lost) {want}\n        got                        {got}")
-        return False
-    print("  PASS")
-    return True
+    return _check_result(scenario, sim)
 
 
 def main() -> int:

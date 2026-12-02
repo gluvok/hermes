@@ -132,6 +132,7 @@ def test_sudoers_covers_every_sudo_argv_the_code_runs(monkeypatch: pytest.Monkey
 
 
 def test_secrets_env_text_forwards_optional_runtime_overrides(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("DEVICE_KEY", "device-key")
     monkeypatch.setenv("SUPERADMIN_PASS", "admin-pw")
     monkeypatch.setenv("HERMES_HOTSPOT_PASS", "hotspot-pw")
     monkeypatch.setenv("GLUVOK_BASE_URL", "https://staging.gluvok.example")
@@ -145,11 +146,12 @@ def test_secrets_env_text_forwards_optional_runtime_overrides(monkeypatch: pytes
 
     monkeypatch.delenv("GLUVOK_BASE_URL", raising=False)
     monkeypatch.delenv("ANPR_SERVER_TIMEOUT", raising=False)
-    assert secrets_env_text() == 'SUPERADMIN_PASS="admin-pw"\nHERMES_HOTSPOT_PASS="hotspot-pw"\n'
+    assert secrets_env_text() == 'DEVICE_KEY="device-key"\nSUPERADMIN_PASS="admin-pw"\nHERMES_HOTSPOT_PASS="hotspot-pw"\n'
 
 
 @pytest.mark.parametrize(("name", "value"), [("GLUVOK_BASE_URL", "https://x\nEVIL=1"), *(("ANPR_SERVER_TIMEOUT", v) for v in ("abc", "0", "-1", "inf", "nan"))])
 def test_secrets_env_text_rejects_unsafe_values(monkeypatch: pytest.MonkeyPatch, name: str, value: str) -> None:
+    monkeypatch.setenv("DEVICE_KEY", "device-key")
     monkeypatch.setenv("SUPERADMIN_PASS", "admin-pw")
     monkeypatch.setenv("HERMES_HOTSPOT_PASS", "hotspot-pw")
     monkeypatch.setenv(name, value)
@@ -157,17 +159,26 @@ def test_secrets_env_text_rejects_unsafe_values(monkeypatch: pytest.MonkeyPatch,
         secrets_env_text()
 
 
-def test_secrets_env_text_forwards_the_device_key_only_when_set(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_secrets_env_text_requires_the_device_key(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("SUPERADMIN_PASS", "admin-pw")
     monkeypatch.setenv("HERMES_HOTSPOT_PASS", "hotspot-pw")
     monkeypatch.delenv("DEVICE_KEY", raising=False)
-    assert "DEVICE_KEY" not in secrets_env_text()
+    with pytest.raises(SystemExit):  # no licence file can supply it any more
+        secrets_env_text()
 
     monkeypatch.setenv("DEVICE_KEY", "key-from-env")
     assert 'DEVICE_KEY="key-from-env"\n' in secrets_env_text()
 
 
+def test_rsync_never_touches_device_state_or_local_secrets() -> None:
+    from scripts.deploy import EXCLUDES
+
+    assert "--exclude=data" in EXCLUDES  # --delete would wipe the Pi's SQLite WAL and hermes.env
+    assert "--exclude=.env" in EXCLUDES
+
+
 def test_secrets_env_text_forwards_the_offline_queue_flag_only_when_set(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("DEVICE_KEY", "device-key")
     monkeypatch.setenv("SUPERADMIN_PASS", "admin-pw")
     monkeypatch.setenv("HERMES_HOTSPOT_PASS", "hotspot-pw")
     monkeypatch.delenv("HERMES_OFFLINE_QUEUE", raising=False)

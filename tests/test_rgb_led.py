@@ -201,6 +201,15 @@ class TestRGBLedController(unittest.TestCase):
         self.controller.set_idle()
         self.assertEqual(self.controller.current_color, LEDColor.YELLOW)
 
+    def test_expired_pulse_does_not_cut_a_newer_one_short(self):
+        self.controller.trigger_recorded(duration=30.0)
+        old_timer = self.controller._timer
+        assert old_timer is not None
+        self.controller.trigger_recorded(duration=30.0)  # a second weighment is recorded
+        self.controller._on_success_timeout(old_timer)  # the first pulse's callback arrives late
+        self.assertEqual(self.controller.current_color, LEDColor.BLUE)
+        self.controller.cleanup()
+
 
 class TestStabilityLedIntegration(unittest.TestCase):
     def setUp(self):

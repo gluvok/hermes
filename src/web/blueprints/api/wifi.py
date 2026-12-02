@@ -8,7 +8,7 @@ from flask import jsonify, request
 
 from src.config import config
 from src.core.telemetry import record_system_event
-from src.web.auth import auth_required
+from src.web.auth import admin_required
 from src.web.blueprints.api.blueprint import api_bp
 
 
@@ -21,7 +21,7 @@ def get_scanned_networks():
 
 
 @api_bp.route("/wifi/saved", methods=["GET"])
-@auth_required
+@admin_required
 def get_saved_wifi():
     """Returns saved Wi-Fi networks (SSID and metadata, no passwords)."""
     from src.core.wifi_vault import get_saved_wifi_networks
@@ -30,7 +30,7 @@ def get_saved_wifi():
 
 
 @api_bp.route("/wifi/saved/<path:ssid>", methods=["DELETE"])
-@auth_required
+@admin_required
 def delete_saved_wifi(ssid: str):
     """Deletes a saved Wi-Fi network from the persistent vault."""
     from src.core.wifi_vault import delete_saved_wifi_network
@@ -42,7 +42,7 @@ def delete_saved_wifi(ssid: str):
 
 
 @api_bp.route("/wifi", methods=["POST"])
-@auth_required
+@admin_required
 def post_wifi():
     """Provisions facility Wi-Fi credentials and attempts immediate network connection."""
     data: dict[str, Any] = request.get_json(silent=True) or {}
@@ -84,7 +84,7 @@ def post_wifi():
 
 
 @api_bp.route("/wifi/clear", methods=["POST"])
-@auth_required
+@admin_required
 def post_wifi_clear():
     """Clears saved Wi-Fi credentials from persistent storage and vault."""
     from src.core.wifi_vault import clear_saved_wifi_networks

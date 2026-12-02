@@ -27,7 +27,7 @@ def is_network_connected(timeout: float = 1.5) -> bool:
         try:
             with socket.create_connection((host, port), timeout=timeout):
                 return True
-        except (OSError, TimeoutError):
+        except OSError:
             continue
     return False
 

@@ -24,12 +24,17 @@ def record_cloud_event(event_type: str, message: str, is_error: bool = False) ->
         record_system_event(event_type, message)
 
 
+def _entry_id(body: object) -> str:
+    """entry_id from janus's {"data": {"entry_id": ...}}; an accepted upload stays accepted whatever shape the JSON has."""
+    data = body.get("data") if isinstance(body, dict) else None
+    return str((data.get("entry_id") if isinstance(data, dict) else None) or "N/A")
+
+
 def parse_cloud_response(
     response: requests.Response, safe_plate: str, weight: float
 ) -> tuple[bool, str | None, str | None, bool]:
     if response.status_code in (200, 201):
-        res_data = response.json() if response.content else {}
-        entry_id = str(res_data.get("data", {}).get("entry_id") or "N/A")
+        entry_id = _entry_id(response.json() if response.content else {})
         record_cloud_auth(accepted=True)
         logger.info(f"[Gluvok API] Entry #{entry_id} created successfully (HTTP {response.status_code})")
         record_cloud_event("CLOUD", f"Entry #{entry_id} created: {safe_plate} @ {weight:.3f} kg")

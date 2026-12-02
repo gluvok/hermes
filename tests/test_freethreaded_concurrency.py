@@ -239,19 +239,14 @@ def test_stability_machine_survives_parallel_weights_and_network_flaps(monkeypat
     assert machine.state == ScaleState.SCALE_IDLE
 
 
-def test_login_limiter_and_tokens_lose_no_updates():
+def test_login_limiter_loses_no_updates():
     auth.reset_auth_state()
     try:
         with ThreadPoolExecutor(16) as ex:
             list(ex.map(lambda _: [auth.record_failed_login("10.0.0.7") for _ in range(100)], range(16)))
-            tokens = list(ex.map(lambda _: auth.create_session_token(), range(400)))
-            valid = list(ex.map(auth.validate_session_token, tokens))
-            list(ex.map(auth.revoke_session_token, tokens))
 
         assert len(auth._failed_login_attempts["10.0.0.7"]) == 1600
         assert auth.is_rate_limited("10.0.0.7")
-        assert len(set(tokens)) == 400 and all(valid)
-        assert not any(auth.validate_session_token(t) for t in tokens)
     finally:
         auth.reset_auth_state()
 

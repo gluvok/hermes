@@ -1,10 +1,10 @@
 from __future__ import annotations
 
+import base64
 import json
 import unittest
 from unittest.mock import patch
 
-from src.config import client_config as cc
 from src.config import config
 from src.core.telemetry import reset_telemetry
 from src.web import auth
@@ -26,14 +26,9 @@ class TestFlaskDiagnosticsApp(unittest.TestCase):
         self.app = create_app({"TESTING": True})
         self.client = self.app.test_client()
 
-        # Obtain valid superadmin token for protected tests
-        res = self.client.post(
-            "/api/login",
-            data=json.dumps({"userid": "superadmin", "password": auth.SUPERADMIN_PASS}),
-            content_type="application/json",
-        )
-        self.assertEqual(res.status_code, 200)
-        self.auth_token = res.get_json()["token"]
+        # Protected routes take the superadmin credentials on every request (HTTP Basic); there is no login.
+        basic = base64.b64encode(f"superadmin:{auth.SUPERADMIN_PASS}".encode()).decode()
+        self.admin = {"Authorization": f"Basic {basic}"}
 
     def tearDown(self):
         from src.devices.scale import get_uart_reader
@@ -115,7 +110,6 @@ class TestFlaskDiagnosticsApp(unittest.TestCase):
         for key in ("events", "config", "latest_weighment", "error_counts"):
             self.assertNotIn(key, body)
         self.assertNotIn("ssid", body["wifi"])
-        self.assertNotIn("center_id", body["cloud"])
         self.assertIn("connected", body["wifi"])
         self.assertIn("hotspot_active", body["wifi"])
         self.assertIn("configured", body["cloud"])
@@ -128,13 +122,37 @@ class TestFlaskDiagnosticsApp(unittest.TestCase):
         body = self.client.get("/api/status").get_json()
         self.assertEqual(body["cloud"]["unsent_weighments"], 1)
 
-    def test_api_status_with_token_includes_sensitive_fields(self):
-        res = self.client.get("/api/status", headers={"Authorization": f"Bearer {self.auth_token}"})
+    def test_api_status_with_credentials_includes_sensitive_fields(self):
+        res = self.client.get("/api/status", headers=self.admin)
         body = res.get_json()
         for key in ("events", "config", "latest_weighment", "error_counts"):
             self.assertIn(key, body)
         self.assertIn("ssid", body["wifi"])
-        self.assertIn("center_id", body["cloud"])
+        self.assertNotIn("center_id", body["cloud"])
+
+    def test_login_and_logout_routes_are_gone(self):
+        self.assertEqual(self.client.post("/api/login", json={}).status_code, 404)
+        self.assertEqual(self.client.post("/api/logout").status_code, 404)
+
+    def test_wrong_password_is_rejected(self):
+        basic = base64.b64encode(b"superadmin:not-the-password").decode()
+        res = self.client.get("/api/config", headers={"Authorization": f"Basic {basic}"})
+        self.assertEqual(res.status_code, 401)
+
+    def test_non_ascii_credentials_are_rejected_not_a_500(self):
+        basic = base64.b64encode("süperadmin:pässwort".encode()).decode()
+        res = self.client.get("/api/config", headers={"Authorization": f"Basic {basic}"})
+        self.assertEqual(res.status_code, 401)
+
+    def test_non_ascii_password_can_sign_in(self):
+        with patch.object(auth, "SUPERADMIN_PASS", "pässwort-123"):
+            basic = base64.b64encode("superadmin:pässwort-123".encode()).decode()
+            res = self.client.get("/api/config", headers={"Authorization": f"Basic {basic}"})
+        self.assertEqual(res.status_code, 200)
+
+    def test_post_api_config_rejects_unvalidated_single_camera_url(self):
+        res = self.client.post("/api/config", json={"anpr_camera_url": "file:///etc/passwd"}, headers=self.admin)
+        self.assertEqual(res.status_code, 400)
 
     def test_get_saved_wifi_requires_auth(self):
         self.assertEqual(self.client.get("/api/wifi/saved").status_code, 401)
@@ -150,7 +168,7 @@ class TestFlaskDiagnosticsApp(unittest.TestCase):
         res = self.client.post(
             "/api/wifi",
             data=json.dumps(payload),
-            headers={"X-Auth-Token": self.auth_token},
+            headers=self.admin,
             content_type="application/json",
         )
         self.assertEqual(res.status_code, 200)
@@ -164,13 +182,13 @@ class TestFlaskDiagnosticsApp(unittest.TestCase):
         res = self.client.post(
             "/api/wifi",
             data=json.dumps({"ssid": "Vault_Net", "password": "VaultSecret999"}),
-            headers={"X-Auth-Token": self.auth_token},
+            headers=self.admin,
             content_type="application/json",
         )
         self.assertEqual(res.status_code, 200)
 
         # 2. Query /api/wifi/saved
-        saved_res = self.client.get("/api/wifi/saved", headers={"X-Auth-Token": self.auth_token})
+        saved_res = self.client.get("/api/wifi/saved", headers=self.admin)
         self.assertEqual(saved_res.status_code, 200)
         saved_data = saved_res.get_json()
         self.assertTrue(saved_data.get("success"))
@@ -183,7 +201,7 @@ class TestFlaskDiagnosticsApp(unittest.TestCase):
         reconnect_res = self.client.post(
             "/api/wifi",
             data=json.dumps({"ssid": "Vault_Net", "password": ""}),
-            headers={"X-Auth-Token": self.auth_token},
+            headers=self.admin,
             content_type="application/json",
         )
         self.assertEqual(reconnect_res.status_code, 200)
@@ -194,25 +212,25 @@ class TestFlaskDiagnosticsApp(unittest.TestCase):
         self.client.post(
             "/api/wifi",
             data=json.dumps({"ssid": "Delete_Me", "password": "SecretPassword"}),
-            headers={"X-Auth-Token": self.auth_token},
+            headers=self.admin,
             content_type="application/json",
         )
         # Delete network
         del_res = self.client.delete(
             "/api/wifi/saved/Delete_Me",
-            headers={"X-Auth-Token": self.auth_token},
+            headers=self.admin,
         )
         self.assertEqual(del_res.status_code, 200)
 
         # Confirm gone
-        saved_res = self.client.get("/api/wifi/saved", headers={"X-Auth-Token": self.auth_token})
+        saved_res = self.client.get("/api/wifi/saved", headers=self.admin)
         ssids = [n["ssid"] for n in saved_res.get_json().get("networks", [])]
         self.assertNotIn("Delete_Me", ssids)
 
         # Delete non-existent returns 404
         del_res404 = self.client.delete(
             "/api/wifi/saved/NonExistent",
-            headers={"X-Auth-Token": self.auth_token},
+            headers=self.admin,
         )
         self.assertEqual(del_res404.status_code, 404)
 
@@ -221,7 +239,7 @@ class TestFlaskDiagnosticsApp(unittest.TestCase):
         res = self.client.post(
             "/api/wifi",
             data=json.dumps(payload),
-            headers={"X-Auth-Token": self.auth_token},
+            headers=self.admin,
             content_type="application/json",
         )
         self.assertEqual(res.status_code, 400)
@@ -229,7 +247,7 @@ class TestFlaskDiagnosticsApp(unittest.TestCase):
     def test_post_api_wifi_clear(self):
         res = self.client.post(
             "/api/wifi/clear",
-            headers={"Authorization": f"Bearer {self.auth_token}"},
+            headers=self.admin,
             content_type="application/json",
         )
         self.assertEqual(res.status_code, 200)
@@ -241,13 +259,14 @@ class TestFlaskDiagnosticsApp(unittest.TestCase):
     def test_get_api_config_excludes_credentials(self):
         res = self.client.get(
             "/api/config",
-            headers={"Authorization": f"Bearer {self.auth_token}"},
+            headers=self.admin,
         )
         self.assertEqual(res.status_code, 200)
         data = res.get_json()
         self.assertNotIn("device_id", data)
         self.assertNotIn("device_key", data)
-        self.assertIn("center_id", data)
+        self.assertNotIn("center_id", data)
+        self.assertEqual(data["min_weight"], 200.0)
         self.assertIn("anpr_camera_urls", data)
         self.assertIn("stability_duration", data)
         self.assertIn("stability_tolerance", data)
@@ -255,7 +274,8 @@ class TestFlaskDiagnosticsApp(unittest.TestCase):
     @patch("src.web.blueprints.api.settings._apply_uart_config_changes")
     def test_post_api_config_success(self, _mock_uart_restart):
         payload = {
-            "serial_port": "/dev/ttyUSB0",
+            "min_weight": 120.5,
+            "serial_port": " /dev/ttyUSB0 ",
             "serial_baudrate": 9600,
             "stability_duration": 8.0,
             "stability_tolerance": 1.5,
@@ -265,17 +285,14 @@ class TestFlaskDiagnosticsApp(unittest.TestCase):
         res = self.client.post(
             "/api/config",
             data=json.dumps(payload),
-            headers={"Authorization": f"Bearer {self.auth_token}"},
+            headers=self.admin,
             content_type="application/json",
         )
         self.assertEqual(res.status_code, 200)
-        self.assertIn(config.weight_threshold, (50.0, 70.0, 200.0))
+        self.assertEqual(config.weight_threshold, 120.5)
         self.assertEqual(config.serial_port, "/dev/ttyUSB0")
         self.assertEqual(config.stability_duration, 8.0)
         self.assertEqual(config.stability_tolerance, 1.5)
-        self.assertEqual(config.device_id, cc.DEVICE_ID)
-        self.assertEqual(config.device_key, cc.DEVICE_KEY)
-        self.assertIn(config.center_id, (1, 2, 3, 5))
         self.assertEqual(config.anpr_camera_url, "http://192.168.1.150/snapshot")
 
     def test_post_api_config_with_multiple_anpr_cameras(self):
@@ -289,7 +306,7 @@ class TestFlaskDiagnosticsApp(unittest.TestCase):
         res = self.client.post(
             "/api/config",
             data=json.dumps(payload),
-            headers={"Authorization": f"Bearer {self.auth_token}"},
+            headers=self.admin,
             content_type="application/json",
         )
         self.assertEqual(res.status_code, 200)
@@ -312,7 +329,7 @@ class TestFlaskDiagnosticsApp(unittest.TestCase):
         res = self.client.post(
             "/api/config",
             data=json.dumps({"min_weight": -50.0}),
-            headers={"X-Auth-Token": self.auth_token},
+            headers=self.admin,
             content_type="application/json",
         )
         self.assertEqual(res.status_code, 400)
@@ -321,7 +338,7 @@ class TestFlaskDiagnosticsApp(unittest.TestCase):
         res = self.client.post(
             "/api/config",
             data=json.dumps({"stability_duration": 120.0}),
-            headers={"Authorization": f"Bearer {self.auth_token}"},
+            headers=self.admin,
             content_type="application/json",
         )
         self.assertEqual(res.status_code, 400)
@@ -330,7 +347,7 @@ class TestFlaskDiagnosticsApp(unittest.TestCase):
         res2 = self.client.post(
             "/api/config",
             data=json.dumps({"stability_tolerance": -5.0}),
-            headers={"Authorization": f"Bearer {self.auth_token}"},
+            headers=self.admin,
             content_type="application/json",
         )
         self.assertEqual(res2.status_code, 400)

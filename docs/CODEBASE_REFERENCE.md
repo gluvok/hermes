@@ -8,8 +8,8 @@ Module-by-module map of the code. For behavior and data flow, read [ARCHITECTURE
 main.py                 Entry point: setup(), loop(), thread supervision, shutdown
 wifi_setup.py           Standalone CLI: --scan, --connect, --hotspot
 run.sh                  Launcher: bin/hermes if built, else uv run, else python3
-scripts/                build.py (Nuitka), deploy.py, keygen.py, package.py, simulate.py (weighment cycles without hardware)
-src/config/             Settings, license, SQLite overrides
+scripts/                build.py (Nuitka), deploy.py, package.py, simulate.py (weighment cycles without hardware)
+src/config/             Settings, SQLite overrides
 src/core/               session/, stability machine, outbox/, telemetry, DB init, Wi-Fi vault, logging
 src/devices/            scale/, camera.py, led/, wifi/
 src/integrations/       anpr/ (Argus), gluvok/ (cloud)
@@ -28,12 +28,11 @@ tests/                  pytest suite
 
 | File | Contents |
 | :--- | :--- |
-| `client_config.py` | Defaults: empty `DEVICE_ID`/`DEVICE_KEY`, `CENTER_ID=1`, `MIN_WEIGHT=200.0`, `ANPR_SERVER_URL`, `SERIAL_PORT=/dev/ttyAMA0`, `SERIAL_BAUDRATE=2400`, stability 10 s / 2 kg, empty camera lists |
+| `client_config.py` | Defaults: `ANPR_SERVER_URL`, `MIN_WEIGHT=200.0`, `SERIAL_PORT=/dev/ttyAMA0`, `SERIAL_BAUDRATE=2400`, stability 10 s / 2 kg, empty camera lists |
 | `constants.py` | Timing and size constants (below), `DEFAULT_DB_PATH=data/hermes.db`, LED pins |
-| `license.py` | `sign_license`, `verify_license` (Ed25519), `load_client_license` (returns `None` if the file is missing or invalid) |
 | `store.py` | `runtime_config` table: `load_overrides`, `set_override` |
 | `runtime.py` | `RuntimeConfig`: locked in-memory view of overrides, `update_system`, `update_wifi`, `clear_wifi` |
-| `manager.py` | `ConfigManager` (the `config` singleton): licensed values first, then `client_config`; `device_key` from `DEVICE_KEY` (environment or `.env`, via python-decouple) before the license; runtime values from `RuntimeConfig` |
+| `manager.py` | `ConfigManager` (the `config` singleton): `device_key` from `DEVICE_KEY` (environment or `.env`, via python-decouple); runtime values from `RuntimeConfig`, else `client_config` |
 
 Constants: `INTER_CHAR_TIMEOUT_S=0.3`, `MAX_BUFFER_LEN=256`, `SCALE_TIMEOUT=0.05`, `ANPR_CAPTURE_INTERVAL=1.0`, `POST_STABILITY_DURATION=5.0`, `CAMERA_TIMEOUT=3.0`, `ANPR_WORKERS=2`, `MAX_PARALLEL_CAMERA_WORKERS=4`, `CLOUD_POST_TIMEOUT=20.0`, `LED_CLOUD_SUCCESS_DURATION=10.0`.
 
@@ -99,17 +98,15 @@ Files: `app.py` (`create_app`, security headers, error handlers), `server.py` (`
 
 | Method and path | Auth | Purpose |
 | :--- | :--- | :--- |
-| `POST /login` | No (rate limited) | `{userid, password}` returns `{token}` |
-| `POST /logout` | No | Revokes the presented token |
-| `GET /status` | Optional | Health for anyone; full detail with a token |
-| `GET /config`, `POST /config` | Token | Read, or validate and save runtime settings; restarts UART if port or baud changed. Fields in `IMMUTABLE_FIELDS` are rejected. |
+| `GET /status` | Optional | Health for anyone; full detail with admin credentials |
+| `GET /config`, `POST /config` | Admin (Basic) | Read, or validate and save runtime settings; restarts UART if port or baud changed. Fields in `IMMUTABLE_FIELDS` are rejected. |
 | `GET /networks`, `GET /wifi/scan` | No | Scan nearby networks |
-| `GET /wifi/saved` | Token | Saved SSIDs |
-| `DELETE /wifi/saved/<ssid>` | Token | Remove a saved network |
-| `POST /wifi` | Token | Save and connect `{ssid, password}` |
-| `POST /wifi/clear` | Token | Clear saved credentials and vault |
+| `GET /wifi/saved` | Admin (Basic) | Saved SSIDs |
+| `DELETE /wifi/saved/<ssid>` | Admin (Basic) | Remove a saved network |
+| `POST /wifi` | Admin (Basic) | Save and connect `{ssid, password}` |
+| `POST /wifi/clear` | Admin (Basic) | Clear saved credentials and vault |
 
-`GET /api/status` fields: `status`, `scale{state,current_weight}`, `argus{online}` (cached 5 s), `cloud{configured,unsent_weighments,outbox_pending,auth_failing}`, `wifi{connected,hotspot_active}`. With a token it adds `cloud.center_id`, `wifi.ssid`, `config`, `latest_weighment`, `error_counts`, `events`.
+`GET /api/status` fields: `status`, `scale{state,current_weight}`, `argus{online}` (cached 5 s), `cloud{configured,unsent_weighments,outbox_pending,auth_failing}`, `wifi{connected,hotspot_active}`. With admin credentials it adds `wifi.ssid`, `config`, `latest_weighment`, `error_counts`, `events`.
 
 ### Pages and probes (`views.py`)
 
@@ -127,17 +124,16 @@ Files: `app.py` (`create_app`, security headers, error handlers), `server.py` (`
 
 - `build.py`: Nuitka build of `main.py` and `src/` into `dist/hermes` (or `--output-dir`); `--run` launches it.
 - `deploy.py`: see ARCHITECTURE section 6. Builds the systemd unit, sudoers file and provisioning script.
-- `keygen.py`: `generate_client_license(...)` writes a signed `data/client.lic`.
 - `package.py`: builds a release tarball.
 
 ## Tests
 
 `uv run pytest`. Files by area:
 
-- Scale and session: `test_scale_uart`, `test_session_fallback`, `test_thread_supervision`, `test_threading_isolation`, `test_online_transmission`, `test_offline_queue`
+- Scale and session: `test_scale_uart`, `test_session_fallback`, `test_thread_supervision`, `test_threading_isolation`, `test_online_transmission`, `test_offline_queue`, `test_session_snapshot`
 - ANPR and cloud: `test_anpr_async`, `test_anpr_client`, `test_anpr_crop`, `test_anpr_status_counts`, `test_cloud_post`, `test_outbox`, `test_camera`, `test_image_compressor`
-- Web: `test_web_server`, `test_auth_rate_limit`, `test_logout`, `test_security_headers`, `test_validation`
-- Wi-Fi: `test_wifi_manager`, `test_wifi_hotspot`, `test_wifi_portal`, `test_wifi_capport`, `test_wifi_vault`
-- Other: `test_credentials` (no credential literals outside `tests/`, secrets required), `test_deploy_unit`, `test_license`, `test_logger`, `test_rgb_led`
+- Web: `test_web_server`, `test_auth_rate_limit`, `test_security_headers`, `test_validation`
+- Wi-Fi: `test_wifi_manager`, `test_wifi_hotspot`, `test_wifi_portal`, `test_wifi_capport`, `test_wifi_vault`, `test_wifi_recovery`
+- Other: `test_credentials` (no credential literals outside `tests/`, secrets required), `test_deploy_unit`, `test_function_length` (60-line limit outside `tests/`), `test_logger`, `test_rgb_led`
 
 Before committing, run `uv run ruff check --fix`, `uv run ty check` and `uv run pytest`.

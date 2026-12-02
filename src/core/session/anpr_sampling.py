@@ -90,9 +90,13 @@ class AnprSampling(SessionState):
         return True
 
     def _capture_and_record_anpr_sample(
-        self, wait: bool = True
+        self, wait: bool = True, session_id: str | None = None
     ) -> list[Future[tuple[str | None, str]]]:
-        """Fetch frames from ANPR cameras and dispatch asynchronously to Argus worker pool."""
+        """Fetch frames from ANPR cameras and dispatch asynchronously to Argus worker pool.
+
+        Pass the session_id the frames are for: if the truck left while the cameras were answering,
+        they are dropped instead of being read into the next truck's session.
+        """
         snapshots = capture_anpr_snapshots()
         if not snapshots:
             logger.warning("[ANPR] No ANPR cameras available or configured.")
@@ -101,6 +105,8 @@ class AnprSampling(SessionState):
         batch_to_dispatch: list[tuple[int, bytes]] = []
         with self._lock:
             active_sid = self.session_id
+            if session_id is not None and active_sid != session_id:
+                return []
             pool = self._anpr_pool
             http_sess = self._http_session
 
@@ -154,7 +160,7 @@ class AnprSampling(SessionState):
                 if self.session_id != session_id or self.phase != SessionPhase.PHASE_POST_STABILITY:
                     break
             try:
-                self._capture_and_record_anpr_sample(wait=False)
+                self._capture_and_record_anpr_sample(wait=False, session_id=session_id)
             except (requests.RequestException, OSError, ValueError, RuntimeError) as e:
                 logger.error(f"[Session {session_id}] Exception in ANPR loop iteration: {e}")
 

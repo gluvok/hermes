@@ -25,7 +25,7 @@ uv sync
 uv run python main.py
 ```
 
-Settings are read with python-decouple: a variable exported in your shell overrides the same line in `.env`. The cloud device key is `DEVICE_KEY`; when it is blank, the key in `data/client.lic` is used. With neither, the console works but uploads fail.
+Settings are read with python-decouple: a variable exported in your shell overrides the same line in `.env`. The cloud device key is `DEVICE_KEY`, sent as the `x-api-key` header. Without it the console works but uploads fail.
 
 ## Build a native binary
 
@@ -36,14 +36,11 @@ uv run python scripts/build.py         # build into dist/hermes
 
 ## Deploy to a Pi
 
-Set the two secrets in your local shell, then:
+Set `DEVICE_KEY`, `SUPERADMIN_PASS` and `HERMES_HOTSPOT_PASS` in your local shell, then:
 
 ```bash
-uv run python scripts/deploy.py --host <user>@<pi-host> \
-    --device-id <DEVICE_ID> --device-key <DEVICE_KEY> --center-id <N> --min-weight 70.0
+uv run python scripts/deploy.py --host <user>@<pi-host>
 ```
-
-The device flags sign a new `data/client.lic`. If you already have one, pass only `--host`.
 
 The script syncs the code to `/opt/hermes`, builds the binary on the Pi, deletes all `.py` files there, writes `data/hermes.env` from your local secrets, creates the `hermes` system user with a sudoers drop-in, and installs and starts the `hermes` systemd service.
 
@@ -63,12 +60,15 @@ cd /opt/hermes && ./run.sh        # run in the foreground
 `http://<pi-ip>:8080`. Sign in as `superadmin` (override with `SUPERADMIN_USER`) with `SUPERADMIN_PASS`.
 
 - Without signing in, `/api/status` shows health only.
-- Signed in, you can change the serial port, baud rate, stability window and tolerance, camera URLs, and Wi-Fi.
-- Failed logins are limited to 5 per minute per IP. Use the sign-out button or `POST /api/logout` to end a session.
+- Signed in, you can change the minimum weight, serial port, baud rate, stability window and tolerance, camera URLs, and Wi-Fi.
+- There is no login endpoint or session: the browser sends the credentials with every protected request (HTTP Basic) and forgets them when the tab closes or you sign out.
+- Wrong credentials are limited to 5 per minute per IP.
 
 ## Wi-Fi fallback
 
 When connectivity checks fail twice in a row, Hermes starts a hotspot named `hermes` (passphrase `HERMES_HOTSPOT_PASS`) and a captive portal at `http://10.42.0.1` (`http://hermes.local`). Joining a network from the portal requires the admin user ID and password. The hotspot stops when the internet returns. While offline, weighing is blocked unless `HERMES_OFFLINE_QUEUE=1`.
+
+While the hotspot is up, Hermes looks every two minutes for a Wi-Fi network it has joined before and rejoins it on its own.
 
 Command-line alternative from a source checkout (deploy removes it from the Pi): `sudo python3 wifi_setup.py --scan`, or `--connect --ssid <SSID> --password <PWD>`, or `--hotspot`.
 

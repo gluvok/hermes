@@ -38,7 +38,7 @@ class CaptiveDNSServer:
                 s.bind(("0.0.0.0", p))
                 self._sock, self.port, self._running = s, p, True
                 break
-            except (OSError, PermissionError): continue
+            except OSError: continue
         if not self._sock: return False
         self._thread = threading.Thread(target=self._serve, name="CaptiveDNS", daemon=True)
         self._thread.start()

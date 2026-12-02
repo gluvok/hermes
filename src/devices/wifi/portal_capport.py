@@ -24,7 +24,7 @@ def setup_nm_capport_config(gateway_ip: str = "10.42.0.1", http_port: int = 80) 
             NM_CAPPORT_FILE.write_text(content, encoding="utf-8")
             logger.info("[Capport] Installed DHCP Option 114 in %s", NM_CAPPORT_FILE)
             return True
-        except (OSError, PermissionError): pass
+        except OSError: pass
         pfx = sudo_prefix()
         subprocess.run(pfx + ["mkdir", "-p", str(NM_DNSMASQ_DIR)], check=False)
         cmd = pfx + ["tee", str(NM_CAPPORT_FILE)]
@@ -45,7 +45,7 @@ def teardown_nm_capport_config() -> None:
             try:
                 NM_CAPPORT_FILE.unlink(missing_ok=True)
                 return
-            except (OSError, PermissionError): pass
+            except OSError: pass
             pfx = sudo_prefix()
             subprocess.run(pfx + ["rm", "-f", str(NM_CAPPORT_FILE)], check=False)
     except (subprocess.SubprocessError, OSError): pass

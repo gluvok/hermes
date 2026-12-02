@@ -19,7 +19,7 @@ from src.core.telemetry import (
     get_system_events,
     get_unsent_weighment_count,
 )
-from src.web.auth import extract_auth_token, validate_session_token
+from src.web.auth import is_admin_request
 from src.web.blueprints.api.blueprint import api_bp
 
 
@@ -87,14 +87,12 @@ def status():
             "hotspot_active": is_hotspot_active(),
         },
     }
-    # Anonymous viewers get health only; identifiers, config and event text need a session (#31).
-    if validate_session_token(extract_auth_token()):
+    # Anonymous viewers get health only; config and event text need superadmin credentials (#31).
+    if is_admin_request():
         body.update(
-            cloud={**body["cloud"], "center_id": config.center_id},
             wifi={**body["wifi"], "ssid": config.wifi_ssid},
             config={
                 "wifi_ssid": config.wifi_ssid,
-                "center_id": config.center_id,
                 "min_weight": config.weight_threshold,
                 "serial_port": config.serial_port,
                 "serial_baudrate": config.serial_baudrate,

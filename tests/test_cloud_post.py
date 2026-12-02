@@ -22,10 +22,9 @@ from src.integrations.gluvok.payload import build_multipart_files
 class TestCloudPost(unittest.TestCase):
     def setUp(self):
         reset_telemetry()
-        for name, value in (("device_id", "test-device"), ("device_key", "test-device-key")):
-            patcher = patch.object(ConfigManager, name, value)
-            patcher.start()
-            self.addCleanup(patcher.stop)
+        patcher = patch.object(ConfigManager, "device_key", "test-device-key")
+        patcher.start()
+        self.addCleanup(patcher.stop)
 
     def tearDown(self):
         reset_telemetry()
@@ -94,8 +93,7 @@ class TestCloudPost(unittest.TestCase):
     def test_post_to_cloud_sends_with_device_key_only(self, mock_post: Mock):
         mock_post.return_value = Mock(status_code=201, content=b'{"data": {"entry_id": 5}}')
         mock_post.return_value.json.return_value = {"data": {"entry_id": 5}}
-        with patch.object(ConfigManager, "device_id", ""):
-            result = post_to_cloud({"weight": 1000.0, "anpr_plate": "MH12AB1234"})
+        result = post_to_cloud({"weight": 1000.0, "anpr_plate": "MH12AB1234"})
 
         self.assertTrue(result[0])
         mock_post.assert_called_once()

@@ -83,13 +83,13 @@ Locks: `ConfigManager`/`RuntimeConfig` (`RLock`), the UART line buffer, the sess
 
 ## 3. Console security
 
-- **Credentials**: `SUPERADMIN_USER` (default `superadmin`) and `SUPERADMIN_PASS`. With `SUPERADMIN_PASS` empty, every login fails.
-- **Tokens**: `POST /api/login` returns a random 64-hex token, valid 2 h and renewed on each use. Tokens live in memory and are lost on restart. Send them as `Authorization: Bearer <token>` or `X-Auth-Token`. `POST /api/logout` revokes the token.
-- **Login limit**: 5 failed logins per client IP per 60 s, then HTTP 429. Each failure also sleeps 0.5 s. The captive portal `/connect` shares the same limiter.
-- **Anonymous `GET /api/status`** returns health only: scale state and weight, Argus online, cloud `configured`, `unsent_weighments`, `outbox_pending` and `auth_failing`, Wi-Fi `connected` and `hotspot_active`. With a valid token it adds center ID, SSID, config values, latest weighment, error counts and the event log.
+- **Credentials**: `SUPERADMIN_USER` (default `superadmin`) and `SUPERADMIN_PASS`. With `SUPERADMIN_PASS` empty, every request is refused.
+- **No login, no session**: protected routes check the credentials on every request, sent as HTTP Basic (`Authorization: Basic base64(user:password)`). The console keeps them in `sessionStorage` for the tab. The console is plain HTTP, so the password crosses the LAN on each protected request.
+- **Attempt limit**: 5 wrong credentials per client IP per 60 s, then HTTP 429 (even for the right password). Requests without credentials do not count. The captive portal `/connect` shares the same limiter.
+- **Anonymous `GET /api/status`** returns health only: scale state and weight, Argus online, cloud `configured`, `unsent_weighments`, `outbox_pending` and `auth_failing`, Wi-Fi `connected` and `hotspot_active`. With valid credentials it adds SSID, config values, latest weighment, error counts and the event log.
 - **Headers** on every response: `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, and a Content-Security-Policy that allows only same-origin resources plus inline scripts and styles.
 - **No CORS**: no CORS headers are sent.
-- **Input**: `serial_port` must match `/dev/ttyAMA*`, `ttyS*`, `ttyUSB*`, `ttyACM*`, `serial0/1` or `serial/by-id/*`. Baud rate must be in a fixed list. Camera URLs must be http, https or rtsp. The dashboard HTML-escapes server-supplied values it renders.
+- **Input**: `serial_port` must match `/dev/ttyAMA*`, `ttyS*`, `ttyUSB*`, `ttyACM*`, `serial0/1` or `serial/by-id/*`. Baud rate must be in a fixed list. `min_weight` must be 1 to 100000 kg. Camera URLs must be http, https or rtsp. The dashboard HTML-escapes server-supplied values it renders.
 - **Logs** mask `user:pass@` in camera URLs.
 
 ---
@@ -102,6 +102,7 @@ Package `src/devices/wifi/` drives NetworkManager through `nmcli` (via `sudo -n`
 - The portal serves a Wi-Fi setup page on port 80 (falls back to 8088 with iptables redirects), a DNS responder that answers every query with the gateway IP (binds UDP 53, else 5354; iptables also redirects interface port 53 to 5354), DHCP option 114 and `/.well-known/captive-portal` (RFC 8908), and maps `hermes.local` and `hermes.config` in `/etc/hosts`.
 - `POST /connect` on the portal requires `userid` and `admin_password` (the console credentials) in the JSON body, with the shared per-IP limiter. Bodies over 4096 bytes get 413. On success it joins the network, saves it to the vault and stops the hotspot. On failure the hotspot restarts if it was up. Before joining, it deletes an existing profile only if that profile is a station-mode profile for the same SSID.
 - Saved networks are kept in the `wifi_networks` table, password in plain text. `GET /api/wifi/saved` returns SSIDs without passwords and needs a token.
+- While the hotspot is up, the watchdog scans every 120 s for a network saved in the vault. If one is in range it leaves the hotspot and rejoins it; if that fails the hotspot comes back. A hotspot that will not start is retried at most every 30 s. **Needs a test on a real Pi**: scanning while in AP mode depends on the Wi-Fi chip.
 - All nmcli runs hold a lock, and the watchdog pauses itself during hotspot and connect transitions.
 
 ---
@@ -110,19 +111,18 @@ Package `src/devices/wifi/` drives NetworkManager through `nmcli` (via `sudo -n`
 
 | Value | Source | Editable in the console |
 | :--- | :--- | :--- |
-| `device_key` | `DEVICE_KEY` in the environment or `.env`, else `data/client.lic` | No |
-| `device_id`, `center_id`, `min_weight` | `data/client.lic` (Ed25519-signed), else `src/config/client_config.py` defaults | No |
+| `device_key` | `DEVICE_KEY` in the environment or `.env` | No |
 | `anpr_server_url` | `client_config.py` (`http://127.0.0.1:8000/recognize`) | No |
-| `serial_port`, `serial_baudrate`, `stability_duration`, `stability_tolerance`, `anpr_camera_urls`, `auxiliary_camera_urls` | `runtime_config` table in `data/hermes.db`, else `client_config.py` | Yes (`POST /api/config`) |
+| `min_weight`, `serial_port`, `serial_baudrate`, `stability_duration`, `stability_tolerance`, `anpr_camera_urls`, `auxiliary_camera_urls` | `runtime_config` table in `data/hermes.db`, else `client_config.py` | Yes (`POST /api/config`) |
 | `wifi_ssid`, `wifi_password` | `runtime_config` | Yes (`POST /api/wifi`) |
 
-`client_config.py` holds no credentials: `DEVICE_ID` and `DEVICE_KEY` are empty. Without `DEVICE_KEY` or a valid license, the cloud card shows `configured: false` and uploads fail with `CLOUD_AUTH_FAILED`. An invalid or tampered license is logged and ignored; Hermes still starts. Defaults without a license: `min_weight` 200 kg, serial `/dev/ttyAMA0` at 2400 baud.
+`client_config.py` holds no credentials. Without `DEVICE_KEY`, the cloud card shows `configured: false` and uploads fail with `CLOUD_AUTH_FAILED`. There are no licence files: janus identifies the center from the key. Defaults until changed in the console: `min_weight` 200 kg, serial `/dev/ttyAMA0` at 2400 baud.
 
 ### Required environment
 
 | Variable | Purpose |
 | :--- | :--- |
-| `DEVICE_KEY` | Gluvok device key, sent as `x-api-key`. Blank falls back to the license. |
+| `DEVICE_KEY` | Gluvok device key, sent as `x-api-key`. Required by `deploy.py`. |
 | `SUPERADMIN_PASS` | Console and portal admin password. Required. |
 | `HERMES_HOTSPOT_PASS` | Hotspot WPA2 passphrase, 8+ characters. Required. |
 | `SUPERADMIN_USER` | Admin user name. Default `superadmin`. |
@@ -137,17 +137,14 @@ Package `src/devices/wifi/` drives NetworkManager through `nmcli` (via `sudo -n`
 
 `scripts/deploy.py --host <user>@<pi-host>`:
 
-1. Requires `SUPERADMIN_PASS` and `HERMES_HOTSPOT_PASS` in the local environment, or exits.
-2. Optionally signs `data/client.lic` (`--device-id`, `--device-key`, `--center-id`, `--min-weight`) with `scripts/keygen.py`.
-3. Rsyncs the repo to `/opt/hermes`, runs `uv sync --locked`, builds the native binary with Nuitka (`scripts/build.py`), then deletes all `.py` files, `scripts/`, `tests/` and `docs/` on the Pi.
-4. Writes `data/hermes.env` (mode 600; required secrets plus `DEVICE_KEY`/`GLUVOK_BASE_URL`/`ANPR_SERVER_TIMEOUT`/`HERMES_OFFLINE_QUEUE` when set locally) and uploads `data/client.lic`.
-5. Creates the system user `hermes` (groups `dialout`, `gpio`, `netdev`), installs `/etc/sudoers.d/hermes` after `visudo -c`, and installs and restarts the `hermes` systemd unit.
+1. Requires `DEVICE_KEY`, `SUPERADMIN_PASS` and `HERMES_HOTSPOT_PASS` in the local environment, or exits.
+2. Rsyncs the repo to `/opt/hermes` (never `data/` or `.env`: the Pi's database and your local secrets stay where they are), runs `uv sync --locked`, builds the native binary with Nuitka (`scripts/build.py`), then deletes all `.py` files, `scripts/`, `tests/` and `docs/` on the Pi.
+3. Writes `data/hermes.env` (mode 600; required secrets plus `GLUVOK_BASE_URL`/`ANPR_SERVER_TIMEOUT`/`HERMES_OFFLINE_QUEUE` when set locally).
+4. Creates the system user `hermes` (groups `dialout`, `gpio`, `netdev`), installs `/etc/sudoers.d/hermes` after `visudo -c`, and installs and restarts the `hermes` systemd unit.
 
 The service runs as user `hermes` with `ProtectSystem=strict`, write access limited to `data/`, `/etc/hosts` and the NetworkManager dnsmasq directory, and `CAP_NET_BIND_SERVICE` for port 80. The sudoers drop-in allows only the commands Hermes runs with `sudo -n`: `nmcli`, the portal's `iptables` rules, `fuser -k -9 80/tcp`, and the `/etc/hosts` and dnsmasq file edits.
 
 **Needs a test on a real Pi.** The non-root user, sudoers drop-in and unit hardening have unit tests but have not been run on hardware.
-
-Licensing: `src/config/license.py` verifies the license signature against an embedded public key.
 
 ---
 

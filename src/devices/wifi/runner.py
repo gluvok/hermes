@@ -8,7 +8,7 @@ import subprocess
 from pathlib import Path
 from typing import Any
 
-from src.devices.wifi.activity import is_nmcli_busy, nmcli_lock
+from src.devices.wifi.activity import nmcli_lock
 
 logger = logging.getLogger(__name__)
 
@@ -56,4 +56,4 @@ def run_nmcli(args: list[str], timeout: float = 15.0, warn: bool = True) -> tupl
             return 1, str(e)
 
 
-__all__ = ["SIMULATION_STATE", "get_wifi_interface", "is_nmcli_available", "is_nmcli_busy", "run_nmcli"]
+__all__ = ["SIMULATION_STATE", "get_wifi_interface", "is_nmcli_available", "run_nmcli"]

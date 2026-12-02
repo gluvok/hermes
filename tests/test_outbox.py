@@ -66,7 +66,6 @@ def cloud(monkeypatch: pytest.MonkeyPatch) -> Generator[tuple[list[tuple[int, by
     threading.Thread(target=server.serve_forever, daemon=True).start()
     monkeypatch.setattr("src.config.config.gluvok_base_url", f"http://127.0.0.1:{server.server_address[1]}")
     monkeypatch.setattr(ConfigManager, "device_key", "test-device-key")
-    monkeypatch.setattr(ConfigManager, "device_id", "test-device")
     yield script, seen
     server.shutdown()
     server.server_close()
@@ -248,3 +247,14 @@ def test_concurrent_enqueues_all_land():
     assert get_outbox_pending() == 80
     with sqlite3.connect(outbox.store.get_config_db_path()) as conn:
         assert conn.execute("SELECT COUNT(*) FROM upload_outbox").fetchone()[0] == 80
+
+
+@pytest.mark.parametrize("body", [{"data": None}, {"data": []}, [], {"ok": True}, {"data": {"entry_id": None}}])
+def test_an_accepted_upload_with_an_unexpected_body_is_still_accepted(body: object) -> None:
+    from unittest.mock import Mock
+
+    from src.integrations.gluvok.response import parse_cloud_response
+
+    response = Mock(status_code=200, content=b"x")
+    response.json.return_value = body
+    assert parse_cloud_response(response, "MH12AB1234", 1000.0) == (True, "N/A", None, False)

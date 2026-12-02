@@ -11,6 +11,7 @@ import logging
 import os
 import sqlite3
 import threading
+from contextlib import closing
 
 from src.config.store import get_config_db_path
 
@@ -40,7 +41,7 @@ def init_db(db_path: str | None = None) -> None:
         if dir_name:
             os.makedirs(dir_name, exist_ok=True)
 
-        with sqlite3.connect(_db_path) as conn:
+        with closing(sqlite3.connect(_db_path)) as conn:
             conn.execute("PRAGMA journal_mode = WAL;")
             conn.execute("PRAGMA synchronous = NORMAL;")
             conn.execute("PRAGMA busy_timeout = 5000;")

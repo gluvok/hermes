@@ -10,7 +10,7 @@ SERIAL_PORT_PATTERN = re.compile(
     r"|^/dev/serial[01]$"
     r"|^/dev/serial/by-id/[A-Za-z0-9][A-Za-z0-9_\-:.]{0,95}$"
 )
-IMMUTABLE_FIELDS = {"center_id", "min_weight", "anpr_server_url", "device_id", "device_key"}
+IMMUTABLE_FIELDS = {"anpr_server_url", "device_key"}
 
 
 def is_valid_url(url: str) -> bool:
@@ -27,7 +27,7 @@ def _validate_serial(port: Any, baud: Any) -> tuple[bool, str | None]:
                 return False, "Invalid baud rate value."
         except (ValueError, TypeError):
             return False, "Invalid baud rate value."
-    if port is not None and not SERIAL_PORT_PATTERN.match(str(port).strip()):
+    if port is not None and not (isinstance(port, str) and SERIAL_PORT_PATTERN.match(port.strip())):
         return False, "Serial port must be a serial device such as /dev/ttyAMA0, /dev/ttyUSB0 or /dev/serial/by-id/<name>."
     return True, None
 
@@ -58,6 +58,16 @@ def _validate_stability(duration: Any, tolerance: Any) -> tuple[bool, str | None
     return True, None
 
 
+def _validate_min_weight(value: Any) -> tuple[bool, str | None]:
+    if value is None:
+        return True, None
+    try:
+        ok = 1.0 <= float(value) <= 100000.0
+    except (ValueError, TypeError):
+        ok = False
+    return (True, None) if ok else (False, "Minimum weight must be between 1 and 100000 kg.")
+
+
 def validate_config_payload(data: dict[str, Any]) -> tuple[bool, str | None]:
     for key in IMMUTABLE_FIELDS:
         if key in data:
@@ -65,9 +75,15 @@ def validate_config_payload(data: dict[str, Any]) -> tuple[bool, str | None]:
     ok_serial, err_serial = _validate_serial(data.get("serial_port"), data.get("serial_baudrate"))
     if not ok_serial:
         return False, err_serial
+    ok_weight, err_weight = _validate_min_weight(data.get("min_weight"))
+    if not ok_weight:
+        return False, err_weight
     ok_stab, err_stab = _validate_stability(data.get("stability_duration"), data.get("stability_tolerance"))
     if not ok_stab:
         return False, err_stab
+    single = data.get("anpr_camera_url")
+    if single is not None and not is_valid_url(str(single)):
+        return False, f"Invalid camera URL: {single}"
     for cam_field in ("anpr_camera_urls", "auxiliary_camera_urls"):
         ok_cam, err_cam = _validate_cameras(data.get(cam_field))
         if not ok_cam:

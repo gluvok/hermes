@@ -30,11 +30,7 @@ class WeighbridgeSessionManager(AnprSampling, FleetCapture, Packaging):
             self.session_id = f"SESS_{int(time.time())}_{uuid.uuid4().hex[:6]}"
             self.phase = SessionPhase.PHASE_STABILIZING
             self.stable_weight = 0.0
-            self._anpr_plates.clear()
-            self._anpr_statuses.clear()
-            self._anpr_frame_buffers.clear()
-            self._anpr_box_candidates.clear()
-            self._fleet_snapshots.clear()
+            self._fresh_collections()
             self._stop_anpr_event = threading.Event()
 
             self._anpr_pool = ThreadPoolExecutor(
@@ -84,8 +80,9 @@ class WeighbridgeSessionManager(AnprSampling, FleetCapture, Packaging):
             )
             self.phase = SessionPhase.PHASE_COMPLETED
             self._stop_anpr_event.set()
+            snap = self._freeze()  # same lock as the phase change: a reset can no longer slip in between
 
-        return self._finalize_session_package()
+        return self._finalize_session_package(snap)
 
     def reset_session(self):
         """Resets session manager state when weight returns to zero (scale idle)."""
@@ -107,12 +104,8 @@ class WeighbridgeSessionManager(AnprSampling, FleetCapture, Packaging):
             self.phase = SessionPhase.PHASE_IDLE
             self.session_id = None
             self.stable_weight = 0.0
-            self._anpr_frame_buffers.clear()
-            self._anpr_box_candidates.clear()
-            self._anpr_plates.clear()
-            self._anpr_statuses.clear()
-            self._fleet_snapshots.clear()
-            self._pending_anpr_futures.clear()
+            self._fresh_collections()
+            self._pending_anpr_futures = []
 
         if old_anpr_thread and old_anpr_thread.is_alive():
             old_anpr_thread.join(timeout=0.3)

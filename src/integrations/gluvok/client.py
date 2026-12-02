@@ -56,6 +56,58 @@ _RETRY = _NotifyingRetry(
 )
 
 
+def _build_request(
+    detected_vehicle_number: str,
+    weight: float,
+    images: list[tuple[str, bytes]] | None,
+    image_bytes: bytes | None,
+    filename: str,
+    idempotency_key: str | None,
+) -> tuple[dict[str, str], dict[str, str], list, bool]:
+    """Returns (headers, form fields, multipart parts, has_images) for one entry."""
+    # One key per weighment: fallbacks, retries and outbox replays reuse it, so janus never double-counts.
+    headers = {"x-api-key": str(config.device_key), "Idempotency-Key": idempotency_key or str(uuid.uuid7())}
+    data = {"weight": str(round(weight, 3))}
+    safe_plate = normalize_plate(detected_vehicle_number)
+    if safe_plate != "NO_PLATE_DETECTED":  # no plate: omit vehicle_number so janus stores null
+        data["vehicle_number"] = safe_plate
+    files, has_images = build_multipart_files(images, image_bytes, filename)
+    return headers, data, files, has_images
+
+
+def _post_with_fallbacks(
+    http: requests.Session,
+    headers: dict[str, str],
+    data: dict[str, str],
+    files: list,
+    has_images: bool,
+    filename: str,
+) -> requests.Response:
+    """POSTs the entry; re-posts without the plate, then without images, if janus rejects those."""
+    entries_url = f"{config.gluvok_base_url}/api/entries/automatic"
+
+    def post(form: dict[str, str], parts: list) -> requests.Response:
+        return http.post(
+            entries_url, headers=headers, data=form, files=parts,
+            timeout=CLOUD_POST_TIMEOUT, allow_redirects=False,
+        )
+
+    response = post(data, files)
+    # ponytail: matches janus's zod message text; switch to an error code if janus adds one.
+    if (
+        response.status_code == 400
+        and "vehicle_number" in data
+        and "vehicle registration" in response.text.lower()
+    ):
+        logger.warning(f"[Gluvok API] Plate '{data['vehicle_number']}' rejected; re-posting without vehicle_number.")
+        data = {k: v for k, v in data.items() if k != "vehicle_number"}
+        response = post(data, files)
+    if response.status_code == 400 and has_images and "storage" in response.text.lower():
+        logger.warning("[Gluvok API] Storage failed on remote server. Retrying without image payload...")
+        response = post(data, [("images", (filename, b"", "image/jpeg"))])
+    return response
+
+
 def transmit_entry_multipart(
     detected_vehicle_number: str,
     weight: float,
@@ -78,25 +130,17 @@ def transmit_entry_multipart(
     without one a fresh key is minted for this call.
     on_retry is called before each re-attempt (the cloud did not answer, or answered 408/429/5xx).
     """
-    if not config.device_key:  # janus reads only the key; a licence without device_id must still upload
+    if not config.device_key:
         msg = "Device key (device_key) not configured."
         logger.warning(f"[Gluvok API] POST entry aborted: {msg}")
         record_cloud_event("CLOUD_AUTH_FAILED", msg, is_error=True)
         return False, None, msg, False
 
-    entries_url = f"{config.gluvok_base_url}/api/entries/automatic"
-    # One key per weighment: fallbacks, retries and outbox replays reuse it, so janus never double-counts.
-    headers = {"x-api-key": str(config.device_key), "Idempotency-Key": idempotency_key or str(uuid.uuid7())}
     safe_plate = normalize_plate(detected_vehicle_number)
-    data = {"weight": str(round(weight, 3))}
-    if safe_plate != "NO_PLATE_DETECTED":  # no plate: omit vehicle_number so janus stores null
-        data["vehicle_number"] = safe_plate
-    files, has_images = build_multipart_files(images, image_bytes, filename)
-
-    logger.info(
-        f"[Gluvok API] Transmitting multipart entry to {entries_url}: "
-        f"Vehicle='{safe_plate}', Weight={weight:.3f} kg"
+    headers, data, files, has_images = _build_request(
+        detected_vehicle_number, weight, images, image_bytes, filename, idempotency_key
     )
+    logger.info(f"[Gluvok API] Transmitting multipart entry: Vehicle='{safe_plate}', Weight={weight:.3f} kg")
 
     try:
         # Per-upload session: the retrying adapter is not shared across upload threads.
@@ -105,30 +149,7 @@ def transmit_entry_multipart(
             retry.on_retry = on_retry
             http.mount("https://", HTTPAdapter(max_retries=retry))
             http.mount("http://", HTTPAdapter(max_retries=retry))
-
-            def post(form: dict[str, str], parts: list) -> requests.Response:
-                return http.post(
-                    entries_url, headers=headers, data=form, files=parts,
-                    timeout=CLOUD_POST_TIMEOUT, allow_redirects=False,
-                )
-
-            response = post(data, files)
-            # ponytail: matches janus's zod message text; switch to an error code if janus adds one.
-            if (
-                response.status_code == 400
-                and safe_plate != "NO_PLATE_DETECTED"
-                and "vehicle registration" in response.text.lower()
-            ):
-                logger.warning(
-                    f"[Gluvok API] Plate '{safe_plate}' rejected; re-posting without vehicle_number."
-                )
-                data = {k: v for k, v in data.items() if k != "vehicle_number"}
-                response = post(data, files)
-            if response.status_code == 400 and has_images and "storage" in response.text.lower():
-                logger.warning(
-                    "[Gluvok API] Storage failed on remote server. Retrying without image payload..."
-                )
-                response = post(data, [("images", (filename, b"", "image/jpeg"))])
+            response = _post_with_fallbacks(http, headers, data, files, has_images, filename)
             return parse_cloud_response(response, safe_plate, weight)
 
     except requests.exceptions.ReadTimeout as e:

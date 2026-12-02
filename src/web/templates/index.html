@@ -272,7 +272,7 @@
             </button>
           </form>
           <div class="flex flex-col items-center space-y-2 text-center">
-            <p id="admin-login-footer" class="text-xs text-muted-foreground">Protected admin panel &bull; Session token secured</p>
+            <p id="admin-login-footer" class="text-xs text-muted-foreground">Protected admin panel &bull; Superadmin credentials required</p>
             <button type="button" onclick="switchTab('overview')" class="text-[11px] text-muted-foreground hover:text-foreground transition underline">Return to Overview Dashboard</button>
           </div>
         </div>
@@ -325,8 +325,8 @@
               <span id="ov-sb-badge" class="px-2 py-0.5 rounded-full text-xs font-bold bg-muted text-muted-foreground border border-border">CHECKING...</span>
             </div>
             <div>
-              <div id="ov-center-id" class="text-base font-bold text-foreground truncate">Center ID: 1</div>
-              <p class="text-xs text-muted-foreground mt-1">Gluvok Cloud API</p>
+              <div class="text-base font-bold text-foreground truncate">Gluvok Cloud</div>
+              <p class="text-xs text-muted-foreground mt-1">/api/entries/automatic</p>
             </div>
             <div class="text-xs text-muted-foreground flex items-center justify-between border-t border-border pt-2">
               <span>API Key Auth</span>
@@ -454,10 +454,6 @@
           </div>
 
           <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div class="p-4 rounded-xl border border-border bg-secondary/30 space-y-2">
-              <span class="text-xs text-muted-foreground font-medium block">Configured Center ID</span>
-              <div id="cloud-center-id-val" class="text-xl font-bold font-mono text-foreground">1</div>
-            </div>
             <div id="cloud-unsent-card" class="p-4 rounded-xl border border-border bg-secondary/30 space-y-2">
               <span class="text-xs text-muted-foreground font-medium block">Unsent Weighments (since startup)</span>
               <div id="cloud-unsent-val" class="text-xl font-bold font-mono text-foreground">0</div>
@@ -577,7 +573,7 @@
                 </div>
                 <div>
                   <h3 class="text-base font-semibold text-foreground">Weighbridge Hardware & Site Settings</h3>
-                  <p class="text-xs text-muted-foreground">Serial UART indicator device port, baud rate, threshold, and Collection Center ID</p>
+                  <p class="text-xs text-muted-foreground">Serial UART indicator device port, baud rate and weight threshold</p>
                 </div>
               </div>
               <span class="px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">LIVE APPLIED</span>
@@ -585,20 +581,9 @@
 
             <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
               <div class="space-y-1.5">
-                <div class="flex items-center justify-between">
-                  <label class="text-xs font-medium text-foreground">Threshold Weight (kg)</label>
-                  <span class="text-xs uppercase font-bold tracking-wider text-muted-foreground bg-secondary px-1.5 py-0.5 rounded">Compiled</span>
-                </div>
-                <input id="cfg-min-weight" type="text" readonly disabled class="w-full px-3 py-2 rounded-lg bg-secondary/50 border border-input font-mono text-sm text-muted-foreground cursor-not-allowed" />
-                <p class="text-xs text-muted-foreground">Fixed compiled trigger threshold</p>
-              </div>
-              <div class="space-y-1.5">
-                <div class="flex items-center justify-between">
-                  <label class="text-xs font-medium text-foreground">Collection Center ID</label>
-                  <span class="text-xs uppercase font-bold tracking-wider text-muted-foreground bg-secondary px-1.5 py-0.5 rounded">Compiled</span>
-                </div>
-                <input id="cfg-center-id" type="text" readonly disabled class="w-full px-3 py-2 rounded-lg bg-secondary/50 border border-input font-mono text-sm text-muted-foreground cursor-not-allowed" />
-                <p class="text-xs text-muted-foreground">Fixed compiled center identifier</p>
+                <label class="text-xs font-medium text-foreground">Threshold Weight (kg)</label>
+                <input id="cfg-min-weight" type="number" min="1" max="100000" step="0.1" class="w-full px-3 py-2 rounded-lg bg-background border border-input font-mono text-sm focus:outline-none focus:ring-2 focus:ring-ring transition" />
+                <p class="text-xs text-muted-foreground">A session starts when the scale reads at least this much</p>
               </div>
               <div class="space-y-1.5">
                 <label class="text-xs font-medium text-foreground">Serial Port Path</label>
@@ -739,7 +724,7 @@
   <script>
     let activeTab = "overview";
     let liveErrorCounts = {};
-    let authToken = sessionStorage.getItem("hermes_token") || "";
+    let adminAuth = sessionStorage.getItem("hermes_admin") || "";
 
     const ANPR_ERROR_CODES_DB = [
       { code: "NO_PLATE_DETECTED", category: "ANPR Engine", cause: "Vehicle on scale, but no valid license plate detected in ANPR frame(s).", fix: "Inspect ANPR camera alignment, focus, or clean license plate." },
@@ -750,8 +735,8 @@
 
     function getAuthHeaders() {
       const headers = { "Content-Type": "application/json" };
-      if (authToken) {
-        headers["Authorization"] = "Bearer " + authToken;
+      if (adminAuth) {
+        headers["Authorization"] = "Basic " + adminAuth;
       }
       return headers;
     }
@@ -825,7 +810,7 @@
       });
 
       if (tabId === "config" || tabId === "wifi") {
-        if (authToken) {
+        if (adminAuth) {
           unlockAdminPanels();
         } else {
           showAdminLoginModal(tabId);
@@ -855,8 +840,8 @@
       }
       if (footer) {
         footer.textContent = isWifi
-          ? "Protected Wi-Fi network panel • Session token secured"
-          : "Protected hardware settings • Session token secured";
+          ? "Protected Wi-Fi network panel • Superadmin credentials required"
+          : "Protected hardware settings • Superadmin credentials required";
       }
       if (svg) {
         const color = isWifi ? "#f59e0b" : "#38bdf8";
@@ -891,8 +876,8 @@
     }
 
     function lockAdminPanels() {
-      authToken = "";
-      sessionStorage.removeItem('hermes_token');
+      adminAuth = "";
+      sessionStorage.removeItem('hermes_admin');
 
       const cPanel = document.getElementById('config-panel');
       if (cPanel) cPanel.classList.add('opacity-25', 'pointer-events-none', 'select-none', 'filter', 'blur-sm');
@@ -914,7 +899,7 @@
     }
 
     function checkExistingAuth() {
-      if (authToken) {
+      if (adminAuth) {
         unlockAdminPanels();
       } else {
         lockAdminPanels();
@@ -927,16 +912,14 @@
       btn.textContent = 'Authenticating...';
 
       try {
-        const res = await fetch('/api/login', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ userid, password })
-        });
-        const resp = await res.json();
+        // No login endpoint: the credentials are checked on every request. Verify them on a protected one.
+        const candidate = btoa(unescape(encodeURIComponent(userid + ':' + password)));
+        const res = await fetch('/api/config', { headers: { 'Authorization': 'Basic ' + candidate } });
+        const resp = res.ok ? {} : await res.json().catch(() => ({}));
 
-        if (res.ok && resp.success && resp.token) {
-          authToken = resp.token;
-          sessionStorage.setItem('hermes_token', authToken);
+        if (res.ok) {
+          adminAuth = candidate;
+          sessionStorage.setItem('hermes_admin', adminAuth);
           if (errorEl) errorEl.classList.add('hidden');
           unlockAdminPanels();
         } else {
@@ -966,10 +949,7 @@
     }
 
     function logoutConfig() {
-      // Revoke server-side, but clear local state whether or not the request succeeds.
-      fetch('/api/logout', { method: 'POST', headers: getAuthHeaders() })
-        .catch(() => {})
-        .finally(lockAdminPanels);
+      lockAdminPanels();  // nothing to revoke server-side: forgetting the credentials is the sign-out
     }
 
     function toggleAdminPasswordVisibility() {
@@ -999,7 +979,7 @@
     }
 
     async function loadSystemConfig() {
-      if (!authToken) return;
+      if (!adminAuth) return;
       try {
         const res = await fetch('/api/config', {
           headers: getAuthHeaders()
@@ -1017,7 +997,6 @@
         document.getElementById('cfg-stability-duration').value = data.stability_duration ?? 10.0;
         document.getElementById('cfg-stability-tolerance').value = data.stability_tolerance ?? 2.0;
         document.getElementById('cfg-anpr-server-url').value = data.anpr_server_url ?? '';
-        document.getElementById('cfg-center-id').value = data.center_id ?? 1;
 
         // Populate ANPR Cameras
         const anprContainer = document.getElementById('cfg-anpr-cameras-container');
@@ -1112,7 +1091,10 @@
       const durVal = durInput ? parseFloat(durInput.value) : NaN;
       const tolVal = tolInput ? parseFloat(tolInput.value) : NaN;
 
+      const minWeight = parseFloat(document.getElementById('cfg-min-weight').value);
+
       const payload = {
+        ...(!isNaN(minWeight) ? { min_weight: minWeight } : {}),
         serial_port: document.getElementById('cfg-serial-port').value.trim(),
         serial_baudrate: parseInt(document.getElementById('cfg-serial-baudrate').value) || 1200,
         stability_duration: !isNaN(durVal) ? durVal : 10.0,
@@ -1238,7 +1220,7 @@
 
     async function fetchSavedNetworks() {
       try {
-        if (!authToken) return;
+        if (!adminAuth) return;
         const res = await fetch("/api/wifi/saved", { headers: getAuthHeaders() });
         const data = await res.json();
         const section = document.getElementById("saved-wifi-section");
@@ -1373,12 +1355,7 @@
       }
       if (data.config) {
         const thresh = document.getElementById("scale-thresh-disp");
-        const centerId = data.cloud && data.cloud.center_id ? data.cloud.center_id : (data.config.center_id || 1);
         if (thresh && data.config.min_weight != null) thresh.textContent = `${Number(data.config.min_weight).toFixed(1)} kg`;
-        const ovCenter = document.getElementById("ov-center-id");
-        const cloudCenter = document.getElementById("cloud-center-id-val");
-        if (ovCenter) ovCenter.textContent = `Center ID: ${centerId}`;
-        if (cloudCenter) cloudCenter.textContent = centerId;
 
         const port = data.config.serial_port || "/dev/ttyAMA0";
         const baud = data.config.serial_baudrate || 1200;

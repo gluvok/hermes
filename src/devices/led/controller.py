@@ -118,13 +118,16 @@ class RGBLedController:
             self._is_active_session = False
             self._is_retrying = False
             self._cancel_timer()
-            self._timer = threading.Timer(duration, self._on_success_timeout)
-            self._timer.daemon = True
-            self._timer.start()
+            timer = threading.Timer(duration, lambda: self._on_success_timeout(timer))
+            timer.daemon = True
+            self._timer = timer
+            timer.start()
             self._refresh()
 
-    def _on_success_timeout(self) -> None:
+    def _on_success_timeout(self, timer: threading.Timer) -> None:
         with self._lock:
+            if self._timer is not timer:  # a newer Blue pulse replaced this one while it waited for the lock
+                return
             self._timer = None
             self._refresh()
 

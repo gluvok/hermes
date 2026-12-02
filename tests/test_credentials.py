@@ -40,9 +40,10 @@ def test_hotspot_refuses_short_or_missing_psk(monkeypatch):
 
 def test_deploy_env_text_requires_and_escapes_secrets(monkeypatch):
     from scripts import deploy
+    monkeypatch.setenv("DEVICE_KEY", "k")
     monkeypatch.setenv("SUPERADMIN_PASS", 'a"b\\c')
     monkeypatch.setenv("HERMES_HOTSPOT_PASS", "test-hotspot-pass")
-    assert deploy.secrets_env_text() == 'SUPERADMIN_PASS="a\\"b\\\\c"\nHERMES_HOTSPOT_PASS="test-hotspot-pass"\n'
+    assert deploy.secrets_env_text() == 'DEVICE_KEY="k"\n' + 'SUPERADMIN_PASS="a\\"b\\\\c"\nHERMES_HOTSPOT_PASS="test-hotspot-pass"\n'
     monkeypatch.delenv("HERMES_HOTSPOT_PASS")
     with pytest.raises(SystemExit):
         deploy.secrets_env_text()

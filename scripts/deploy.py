@@ -1,4 +1,4 @@
-"""deploy.py — 1-command remote Pi deploy: keygen, compile, systemd, purge source."""
+"""deploy.py — 1-command remote Pi deploy: compile, systemd, purge source."""
 from __future__ import annotations
 
 import argparse
@@ -9,11 +9,12 @@ import subprocess
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-EXCLUDES = ["--exclude=.venv", "--exclude=dist", "--exclude=__pycache__", "--exclude=.git", "--exclude=tests", "--exclude=docs", "--exclude=*.db"]
+# data/ is the Pi's own state (SQLite + WAL, hermes.env): --delete must never touch it. .env holds the developer's secrets.
+EXCLUDES = ["--exclude=.venv", "--exclude=dist", "--exclude=__pycache__", "--exclude=.git", "--exclude=tests", "--exclude=docs", "--exclude=data", "--exclude=.env"]
 
 
-REQUIRED_SECRETS = ("SUPERADMIN_PASS", "HERMES_HOTSPOT_PASS")
-OPTIONAL_ENV_VARS = ("DEVICE_KEY", "GLUVOK_BASE_URL", "ANPR_SERVER_TIMEOUT", "HERMES_OFFLINE_QUEUE")  # forwarded only when set locally
+REQUIRED_SECRETS = ("DEVICE_KEY", "SUPERADMIN_PASS", "HERMES_HOTSPOT_PASS")
+OPTIONAL_ENV_VARS = ("GLUVOK_BASE_URL", "ANPR_SERVER_TIMEOUT", "HERMES_OFFLINE_QUEUE")  # forwarded only when set locally
 SERVICE_USER = "hermes"
 SERVICE_GROUPS = ("dialout", "gpio", "netdev")  # UART, /dev/gpiochip*, NetworkManager polkit
 SUDOERS_PATH = "/etc/sudoers.d/hermes"
@@ -111,7 +112,7 @@ def provision_script(target: str) -> str:
     )
 
 
-def deploy_remote(host: str, target: str = "/opt/hermes", lic: str = "data/client.lic", iface: str = "wlan0") -> None:
+def deploy_remote(host: str, target: str = "/opt/hermes", iface: str = "wlan0") -> None:
     env_text = secrets_env_text()
     print(f"[Deploy] 1. Preparing {target} on {host}...")
     prep = (
@@ -129,13 +130,11 @@ def deploy_remote(host: str, target: str = "/opt/hermes", lic: str = "data/clien
         f"echo '[Deploy] Source purged! Only bin/hermes and run.sh remain at {target}.'"
     )
     run_cmd(["ssh", "-t", host, build])
-    print("[Deploy] 4. Provisioning systemd service & client license...")
+    print("[Deploy] 4. Provisioning systemd service...")
     os.makedirs("dist", exist_ok=True)
     with open("dist/hermes.service", "w", encoding="utf-8") as f: f.write(build_service_unit(target))
     with open("dist/hermes.sudoers", "w", encoding="utf-8") as f: f.write(build_sudoers(iface))
     run_cmd(["ssh", host, f"umask 077 && mkdir -p {target}/data && cat > {target}/data/hermes.env"], input=env_text)
-    if os.path.exists(lic):
-        run_cmd(["scp", lic, f"{host}:{target}/data/client.lic"])
     run_cmd(["scp", "dist/hermes.service", f"{host}:/tmp/hermes.service"])
     run_cmd(["scp", "dist/hermes.sudoers", f"{host}:hermes.sudoers"])  # home dir, not shared /tmp
     run_cmd(["ssh", "-t", host, provision_script(target)])
@@ -144,13 +143,9 @@ def deploy_remote(host: str, target: str = "/opt/hermes", lic: str = "data/clien
 
 def main() -> None:
     p = argparse.ArgumentParser(description="Hermes 1-Command Pi Deployer")
-    p.add_argument("--host", required=True); p.add_argument("--target", default="/opt/hermes"); p.add_argument("--license", default="data/client.lic"); p.add_argument("--wifi-iface", default="wlan0", help="Wi-Fi device name (sudoers pins it)")
-    p.add_argument("--device-id"); p.add_argument("--device-key"); p.add_argument("--center-id", type=int); p.add_argument("--min-weight", type=float, default=70.0)
+    p.add_argument("--host", required=True); p.add_argument("--target", default="/opt/hermes"); p.add_argument("--wifi-iface", default="wlan0", help="Wi-Fi device name (sudoers pins it)")
     a = p.parse_args()
-    if a.device_id and a.device_key and a.center_id:
-        from scripts.keygen import generate_client_license
-        generate_client_license(a.device_id, a.device_key, a.center_id, a.min_weight, output_path=a.license)
-    deploy_remote(a.host, a.target, a.license, a.wifi_iface)
+    deploy_remote(a.host, a.target, a.wifi_iface)
 
 
 if __name__ == "__main__":

@@ -1,7 +1,6 @@
 """scanner.py — Scans and deduplicates nearby Wi-Fi access points via nmcli."""
 from __future__ import annotations
 
-import logging
 from typing import Any
 
 from src.devices.wifi.runner import (
@@ -10,8 +9,6 @@ from src.devices.wifi.runner import (
     is_nmcli_available,
     run_nmcli,
 )
-
-logger = logging.getLogger(__name__)
 
 
 def _parse_nmcli_line(line: str) -> dict[str, Any] | None:
@@ -43,7 +40,6 @@ def scan_networks(iface: str | None = None) -> list[dict[str, Any]]:
         if item and (item["ssid"] not in results or item["signal"] > results[item["ssid"]]["signal"]):
             results[item["ssid"]] = item
     return sorted(results.values(), key=lambda x: int(x["signal"]), reverse=True)
-
 
 
 __all__ = ["scan_networks"]

@@ -29,7 +29,7 @@ def ensure_local_domain(domain: str = "hermes.local", ips: tuple[str, ...] = ("1
             if res.returncode != 0: raise
         logger.info("[Hosts] Configured %s in %s: %s", domain, hosts_path, ", ".join(ips))
         return True
-    except (OSError, PermissionError) as e:
+    except OSError as e:
         logger.warning("[Hosts] Cannot update %s: %s", hosts_path, e)
         return False
 

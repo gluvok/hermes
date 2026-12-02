@@ -61,7 +61,6 @@ def shutdown(signum, frame):
     sys.exit(0)
 
 
-
 signal.signal(signal.SIGINT,  shutdown)
 signal.signal(signal.SIGTERM, shutdown)
 
@@ -103,20 +102,16 @@ def setup():
         start_outbox_drain()
 
     # Log active client settings
-    logger.info(
-        f"[Config] Device ID: {config.device_id} | "
-        f"Center ID: {config.center_id} | "
-        f"Threshold: {config.weight_threshold:.1f} kg"
-    )
+    logger.info(f"[Config] Threshold: {config.weight_threshold:.1f} kg")
 
     # Log camera topology (Main ANPR vs Auxiliary cameras)
     log_camera_fleet()
 
     # Verify Gluvok Cloud device credentials
     if config.device_key:
-        logger.info(f"[Auth] Gluvok device key configured (Device ID: {config.device_id or 'none'})")
+        logger.info("[Auth] Gluvok device key configured.")
     else:
-        logger.warning("[Auth] Gluvok device key (device_key) not configured in client_config.py.")
+        logger.warning("[Auth] DEVICE_KEY is not set; uploads will be refused.")
 
 
 def _supervise_threads() -> None:

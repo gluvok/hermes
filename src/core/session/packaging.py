@@ -8,7 +8,7 @@ import time
 from collections import Counter
 from typing import Any
 
-from src.core.session.state import SessionState
+from src.core.session.state import BoxCandidate, SessionSnapshot, SessionState
 from src.core.telemetry import record_system_event, record_weighment_result
 from src.integrations.anpr import get_highest_frequency_plate
 from src.services.image_compressor import compress_image_bytes, crop_image_bytes
@@ -17,71 +17,63 @@ logger = logging.getLogger(__name__)
 
 
 class Packaging(SessionState):
-    def _finalize_session_package(self) -> dict[str, Any]:
-        """Assembles final session dictionary data."""
-        if self._fleet_snapshot_thread and self._fleet_snapshot_thread.is_alive():
-            self._fleet_snapshot_thread.join(timeout=0.3)
-
-        with self._lock:
-            pending = self._pending_anpr_futures
-            self._pending_anpr_futures = []
+    def _finalize_session_package(self, snap: SessionSnapshot | None = None) -> dict[str, Any]:
+        """Assembles the upload package from the state frozen when the session completed."""
+        if snap is None:
+            with self._lock:
+                snap = self._freeze()
+        if snap.fleet_thread and snap.fleet_thread.is_alive():
+            snap.fleet_thread.join(timeout=0.3)
 
         # The upload starts now: drop the Argus requests still queued, give the ones mid-flight a moment.
-        for future in pending:
+        for future in snap.pending:
             future.cancel()
-        concurrent.futures.wait(pending, timeout=0.3)
+        concurrent.futures.wait(snap.pending, timeout=0.3)
 
         with self._lock:
-            if self._anpr_plates:
-                final_anpr_plate = get_highest_frequency_plate(self._anpr_plates)
-            else:
-                final_anpr_plate = "NO_PLATE_DETECTED"
-
-            fleet_copy: dict[str, bytes | None] = dict(self._fleet_snapshots)
-            for cam_idx, candidates in self._anpr_box_candidates.items():
-                vehicle_box, frame_bytes = _select_anpr_box_candidate(candidates, final_anpr_plate)
-                cropped = crop_image_bytes(frame_bytes, vehicle_box)
-                if cropped:
-                    fleet_copy[f"anpr_{cam_idx}"] = compress_image_bytes(cropped)
-
-            for cam_idx, frames in self._anpr_frame_buffers.items():
-                label = f"anpr_{cam_idx}"
-                if not fleet_copy.get(label) and frames:
-                    fleet_copy[label] = compress_image_bytes(frames[-1])
-
-            total_samples = len(self._anpr_plates)
-            total_frames = sum(len(f) for f in self._anpr_frame_buffers.values())
-            status_counts = dict(Counter(self._anpr_statuses))
-
+            plate = get_highest_frequency_plate(snap.plates) if snap.plates else "NO_PLATE_DETECTED"
+            is_err = not snap.plates
+            status_counts = dict(Counter(snap.statuses))
             package = {
-                "session_id": self.session_id,
-                "weight": round(self.stable_weight, 3),
-                "anpr_plate": final_anpr_plate,
-                "camera_snapshots": fleet_copy,
-                "total_anpr_samples": total_samples,
-                "total_anpr_frames": total_frames,
+                "session_id": snap.session_id,
+                "weight": round(snap.weight, 3),
+                "anpr_plate": plate,
+                "camera_snapshots": _collect_images(snap, plate),
+                "total_anpr_samples": len(snap.plates),
+                "total_anpr_frames": sum(len(f) for f in snap.frame_buffers.values()),
                 "anpr_status_counts": status_counts,
                 "timestamp": time.time(),
             }
+            snap.frame_buffers.clear()
+            snap.box_candidates.clear()
+            snap.fleet_snapshots.clear()
 
-            self._anpr_frame_buffers.clear()
-            self._anpr_box_candidates.clear()
-            self._fleet_snapshots.clear()
+        logger.info(
+            f"[Session {snap.session_id}] Package finalized: Plate='{plate}', "
+            f"Weight={snap.weight:.3f} kg, Total Snapshots={len(package['camera_snapshots'])}"
+        )
+        _record_session_telemetry(snap.session_id, plate, snap.weight, is_err, status_counts)
+        return package
 
-            logger.info(
-                f"[Session {self.session_id}] Package finalized: "
-                f"Plate='{final_anpr_plate}', Weight={self.stable_weight:.3f} kg, "
-                f"Total Snapshots={len(fleet_copy)}"
-            )
-            is_err = bool(not self._anpr_plates)
-            _record_session_telemetry(
-                self.session_id, final_anpr_plate, self.stable_weight, is_err, status_counts
-            )
-            return package
+
+def _collect_images(snap: SessionSnapshot, plate: str) -> dict[str, bytes | None]:
+    """Fleet snapshots, with each ANPR camera's photo cropped to its vehicle box where Argus gave one."""
+    images: dict[str, bytes | None] = dict(snap.fleet_snapshots)
+    for cam_idx, candidates in snap.box_candidates.items():
+        vehicle_box, frame_bytes = _select_anpr_box_candidate(candidates, plate)
+        cropped = crop_image_bytes(frame_bytes, vehicle_box)
+        if cropped:
+            images[f"anpr_{cam_idx}"] = compress_image_bytes(cropped)
+
+    for cam_idx, frames in snap.frame_buffers.items():
+        label = f"anpr_{cam_idx}"
+        if not images.get(label) and frames:
+            images[label] = compress_image_bytes(frames[-1])
+    return images
 
 
 def _select_anpr_box_candidate(
-    candidates: list[tuple[str | None, tuple[int, int, int, int], bytes]],
+    candidates: list[BoxCandidate],
     final_anpr_plate: str,
 ) -> tuple[tuple[int, int, int, int], bytes]:
     """Pick the latest candidate matching final_anpr_plate, or the latest one."""
