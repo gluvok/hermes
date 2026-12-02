@@ -72,6 +72,22 @@ Before completing any task, committing, or pushing code:
 2. If any step fails, fix the root cause and restart the verification loop from step 1.
 3. Never bypass or silence warnings without explicit justification and approval.
 
+## 6. Function Length
+
+**No function longer than about 60 lines.**
+
+Rule: No function should be longer than what can be printed on a single sheet of
+paper in a standard reference format with one line per statement and one line per
+declaration. Typically, this means no more than about 60 lines of code per function.
+
+Rationale: Each function should be a logical unit in the code that is understandable
+and verifiable as a unit. It is much harder to understand a logical unit that spans
+multiple screens on a computer display or multiple pages when printed. Excessively
+long functions are often a sign of poorly structured code.
+
+- Test cases (everything under `tests/`) are exempt.
+- `tests/test_function_length.py` enforces the 60-line limit, so `uv run pytest` fails on a violation.
+
 ---
 
 **These guidelines are working if:** fewer unnecessary changes in diffs, fewer rewrites due to overcomplication, and clarifying questions come before implementation rather than after mistakes.
