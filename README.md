@@ -1,6 +1,6 @@
 # Hermes
 
-Weighbridge controller for a Raspberry Pi 5. It reads the scale over UART, captures ANPR and overview camera frames, gets plate readings from the local Argus service, and uploads one entry per weighment to the Gluvok cloud. A Flask console on port 8080 and a fallback hotspot with a captive portal handle diagnostics and Wi-Fi setup.
+Weighbridge controller for a Raspberry Pi 5. It reads the scale over UART, captures ANPR and overview camera frames, gets plate readings from the local Argus service, and uploads one entry per weighment to the Janus cloud. A Flask console on port 8080 and a fallback hotspot with a captive portal handle diagnostics and Wi-Fi setup.
 
 Architecture: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Module reference: [docs/CODEBASE_REFERENCE.md](docs/CODEBASE_REFERENCE.md).
 
@@ -95,7 +95,7 @@ Runs whole weighment cycles with no hardware attached and checks the LED sequenc
 uv run python scripts/simulate.py
 ```
 
-The scale, cameras, Argus and the cloud are stand-ins on localhost; the parser, stability machine, session, upload client, queue and LED controller are the real code. Scenarios: `online`, `no-plate`, `server-down`, `server-down-queue`, `offline`, `offline-queue`. Name one to run it alone, add `-v` for Hermes's log, or `--realtime` for production timings. It never contacts the real Gluvok server, and it keeps its queue and settings in a temporary database, not `data/hermes.db`.
+The scale, cameras, Argus and the cloud are stand-ins on localhost; the parser, stability machine, session, upload client, queue and LED controller are the real code. Scenarios: `online`, `no-plate`, `server-down`, `server-down-queue`, `offline`, `offline-queue`. Name one to run it alone, add `-v` for Hermes's log, or `--realtime` for production timings. It never contacts the real Janus server, and it keeps its queue and settings in a temporary database, not `data/hermes.db`.
 
 ## Development
 

@@ -1,7 +1,7 @@
 [project]
 name = "hermes"
 version = "0.1.0"
-description = "Gluvok Weighbridge ANPR & Camera Integration Controller"
+description = "Janus Weighbridge ANPR & Camera Integration Controller"
 readme = "README.md"
 requires-python = ">=3.14"
 dependencies = [

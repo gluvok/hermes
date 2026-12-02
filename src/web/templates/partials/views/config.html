@@ -1,0 +1,150 @@
+      <!-- ══════════════════════════════════════════════════════════════════ -->
+      <!-- VIEW 7: SYSTEM CONFIGURATION                                       -->
+      <div id="view-config" class="hidden space-y-6">
+
+        <!-- Configuration Panel (Unlocked) -->
+        <div id="config-panel" class="space-y-6 opacity-25 pointer-events-none select-none filter blur-sm transition-all duration-300">
+          
+          <!-- Section 1: Weighbridge Indicator & Site Settings -->
+          <div class="p-6 rounded-xl border border-border bg-card text-card-foreground shadow-sm space-y-6">
+            <div class="flex items-center justify-between pb-4 border-b border-border">
+              <div class="flex items-center gap-3">
+                <div class="p-2.5 rounded-lg bg-secondary text-primary">
+                  <i data-lucide="scale" class="w-5 h-5"></i>
+                </div>
+                <div>
+                  <h3 class="text-base font-semibold text-foreground">Weighbridge Hardware & Site Settings</h3>
+                  <p class="text-xs text-muted-foreground">Serial UART indicator device port, baud rate and weight threshold</p>
+                </div>
+              </div>
+              <span class="px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">LIVE APPLIED</span>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+              <div class="space-y-1.5">
+                <label class="text-xs font-medium text-foreground">Threshold Weight (kg)</label>
+                <input id="cfg-min-weight" type="number" min="1" max="100000" step="0.1" class="w-full px-3 py-2 rounded-lg bg-background border border-input font-mono text-sm focus:outline-none focus:ring-2 focus:ring-ring transition" />
+                <p class="text-xs text-muted-foreground">A session starts when the scale reads at least this much</p>
+              </div>
+              <div class="space-y-1.5">
+                <label class="text-xs font-medium text-foreground">Serial Port Path</label>
+                <input id="cfg-serial-port" type="text" placeholder="/dev/ttyAMA0" class="w-full px-3 py-2 rounded-lg bg-background border border-input font-mono text-sm focus:outline-none focus:ring-2 focus:ring-ring transition" />
+                <p class="text-xs text-muted-foreground">UART hardware device path</p>
+              </div>
+              <div class="space-y-1.5">
+                <label class="text-xs font-medium text-foreground">Baud Rate</label>
+                <select id="cfg-serial-baudrate" class="w-full px-3 py-2 rounded-lg bg-background border border-input font-mono text-sm focus:outline-none focus:ring-2 focus:ring-ring transition cursor-pointer">
+                  <option value="300">300</option>
+                  <option value="600">600</option>
+                  <option value="1200" selected>1200</option>
+                  <option value="2400">2400</option>
+                  <option value="4800">4800</option>
+                  <option value="9600">9600</option>
+                  <option value="19200">19200</option>
+                  <option value="38400">38400</option>
+                  <option value="57600">57600</option>
+                  <option value="115200">115200</option>
+                </select>
+                <p class="text-xs text-muted-foreground">Indicator communication speed</p>
+              </div>
+              <div class="space-y-1.5">
+                <label class="text-xs font-medium text-foreground">Stability Duration (seconds)</label>
+                <input id="cfg-stability-duration" type="number" step="0.5" min="1.0" max="60.0" placeholder="10.0" class="w-full px-3 py-2 rounded-lg bg-background border border-input font-mono text-sm focus:outline-none focus:ring-2 focus:ring-ring transition" />
+                <p class="text-xs text-muted-foreground">Required continuous steady time</p>
+              </div>
+              <div class="space-y-1.5">
+                <label class="text-xs font-medium text-foreground">Stability Tolerance (kg)</label>
+                <input id="cfg-stability-tolerance" type="number" step="0.1" min="0.1" max="50.0" placeholder="2.0" class="w-full px-3 py-2 rounded-lg bg-background border border-input font-mono text-sm focus:outline-none focus:ring-2 focus:ring-ring transition" />
+                <p class="text-xs text-muted-foreground">Allowable weight oscillation range</p>
+              </div>
+            </div>
+          </div>
+
+          <!-- Section 2: Camera URLs Configuration -->
+          <div class="p-6 rounded-xl border border-border bg-card text-card-foreground shadow-sm space-y-6">
+            <div class="flex items-center justify-between pb-4 border-b border-border">
+              <div class="flex items-center gap-3">
+                <div class="p-2.5 rounded-lg bg-secondary text-primary">
+                  <i data-lucide="camera" class="w-5 h-5"></i>
+                </div>
+                <div>
+                  <h3 class="text-base font-semibold text-foreground">Camera Video & Snapshot Streams</h3>
+                  <p class="text-xs text-muted-foreground">RTSP / HTTP snapshot stream URLs for ANPR and auxiliary overview cameras</p>
+                </div>
+              </div>
+            </div>
+
+            <!-- ANPR License Plate Cameras (Front, Rear, etc.) -->
+            <div class="space-y-3">
+              <div class="flex items-center justify-between">
+                <div>
+                  <label class="text-xs font-medium text-foreground block">ANPR License Plate Cameras</label>
+                  <p class="text-xs text-muted-foreground">Continuous OCR streams (e.g. Front and Rear number plate cameras)</p>
+                </div>
+                <button type="button" onclick="addAnprCameraField()" class="px-3 py-1.5 rounded-lg border border-input bg-secondary/60 hover:bg-secondary text-xs font-semibold text-foreground transition flex items-center gap-1.5">
+                  <i data-lucide="plus" class="w-3.5 h-3.5"></i>
+                  Add ANPR Camera
+                </button>
+              </div>
+              <div id="cfg-anpr-cameras-container" class="space-y-2.5">
+                <!-- Dynamically populated via loadSystemConfig() -->
+              </div>
+            </div>
+
+            <!-- Auxiliary Overview Cameras -->
+            <div class="space-y-3 pt-3 border-t border-border/50">
+              <div class="flex items-center justify-between">
+                <div>
+                  <label class="text-xs font-medium text-foreground block">Auxiliary Overview Cameras</label>
+                  <p class="text-xs text-muted-foreground">Contextual overview snapshots captured at start of weighment</p>
+                </div>
+                <button type="button" onclick="addAuxCameraField()" class="px-3 py-1.5 rounded-lg border border-input bg-secondary/60 hover:bg-secondary text-xs font-semibold text-foreground transition flex items-center gap-1.5">
+                  <i data-lucide="plus" class="w-3.5 h-3.5"></i>
+                  Add Overview Camera
+                </button>
+              </div>
+              <div id="cfg-aux-cameras-container" class="space-y-2.5">
+                <!-- Dynamically populated via loadSystemConfig() -->
+              </div>
+            </div>
+          </div>
+
+          <!-- Section 3: ANPR Microservice Endpoint (Compiled) -->
+          <div class="p-6 rounded-xl border border-border bg-card text-card-foreground shadow-sm space-y-4">
+            <div class="flex items-center justify-between pb-3 border-b border-border">
+              <div class="flex items-center gap-3">
+                <div class="p-2.5 rounded-lg bg-secondary text-primary">
+                  <i data-lucide="cpu" class="w-5 h-5"></i>
+                </div>
+                <div>
+                  <h3 class="text-base font-semibold text-foreground">ANPR Microservice Endpoint (Argus)</h3>
+                  <p class="text-xs text-muted-foreground">Fixed FastAPI inference server URL (compiled per-client)</p>
+                </div>
+              </div>
+              <span class="text-xs uppercase font-bold tracking-wider text-muted-foreground bg-secondary px-2 py-0.5 rounded border border-border">Compiled</span>
+            </div>
+
+            <div class="space-y-1.5">
+              <label class="text-xs font-medium text-foreground">Argus Server URL</label>
+              <input id="cfg-anpr-server-url" type="text" readonly disabled class="w-full px-3 py-2 rounded-lg bg-secondary/50 border border-input font-mono text-sm text-muted-foreground cursor-not-allowed" />
+            </div>
+          </div>
+
+          <!-- Save Button & Alert Feedback -->
+
+
+          <!-- Save Button & Alert Feedback -->
+          <div id="config-save-alert" class="hidden"></div>
+          <div class="flex items-center gap-3">
+            <button type="button" onclick="saveSystemConfig(event)" id="config-save-btn" class="px-5 py-2.5 rounded-lg bg-primary text-primary-foreground font-semibold text-xs hover:bg-primary/90 transition shadow-sm flex items-center gap-2">
+              <i data-lucide="check" class="w-4 h-4"></i>
+              Save Configuration
+            </button>
+            <button type="button" onclick="loadSystemConfig()" class="px-4 py-2.5 rounded-lg border border-input hover:bg-secondary text-xs font-semibold text-muted-foreground hover:text-foreground transition">
+              Reset Changes
+            </button>
+          </div>
+
+        </div>
+
+      </div>

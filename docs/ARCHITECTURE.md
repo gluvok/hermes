@@ -1,6 +1,6 @@
 # Hermes Architecture
 
-Hermes runs on a Raspberry Pi 5 at a weighbridge. It reads the scale over UART, captures ANPR and overview camera frames, asks the local Argus service for plate readings, and uploads one entry per weighment to the Gluvok cloud. A Flask console on port 8080 and an nmcli-based hotspot with a captive portal handle diagnostics and Wi-Fi setup.
+Hermes runs on a Raspberry Pi 5 at a weighbridge. It reads the scale over UART, captures ANPR and overview camera frames, asks the local Argus service for plate readings, and uploads one entry per weighment to the Janus cloud. A Flask console on port 8080 and an nmcli-based hotspot with a captive portal handle diagnostics and Wi-Fi setup.
 
 This document describes what the code does today. For module-level detail see [CODEBASE_REFERENCE.md](CODEBASE_REFERENCE.md).
 
@@ -17,7 +17,7 @@ graph TD
     Cams -->|JPEG| Argus[Argus /recognize]
     Argus -->|plate or status| Sess
     Sess -->|package| Upload[CloudUpload thread]
-    Upload -->|POST /api/entries/automatic| Cloud[Gluvok cloud]
+    Upload -->|POST /api/entries/automatic| Cloud[Janus cloud]
     Watchdog[WiFiWatchdog] -->|online / offline| Stab
     Watchdog -->|offline| Hotspot[Hotspot + captive portal]
     Web[Flask console :8080] --- Sess
@@ -75,7 +75,7 @@ Each Argus call yields a plate or a status code: `SUCCESS`, `NO_PLATE_DETECTED`,
 
 `main.loop()` restarts the UART reader and the watchdog if their threads died. The web server and portal threads are not supervised.
 
-The watchdog is the only code that probes the network (TCP to the Gluvok cloud host first, then 1.1.1.1:53 and 8.8.8.8:53, 1.5 s each). After 5 consecutive failed checks (about 5 s if the link refuses connections, up to about 30 s if it silently drops packets) it calls `notify_network_status(False)`, which updates the stability machine first and the LED second, so an LED fault cannot stop the weighment from going offline. The UART thread reuses that verdict and never probes. The stability machine assumes online until the watchdog says otherwise.
+The watchdog is the only code that probes the network (TCP to the Janus cloud host first, then 1.1.1.1:53 and 8.8.8.8:53, 1.5 s each). After 5 consecutive failed checks (about 5 s if the link refuses connections, up to about 30 s if it silently drops packets) it calls `notify_network_status(False)`, which updates the stability machine first and the LED second, so an LED fault cannot stop the weighment from going offline. The UART thread reuses that verdict and never probes. The stability machine assumes online until the watchdog says otherwise.
 
 Locks: `ConfigManager`/`RuntimeConfig` (`RLock`), the UART line buffer, the session manager, telemetry (`_events_lock`, `_live_lock`), the Wi-Fi vault, nmcli (`nmcli_lock`, serializes all nmcli calls), `ScaleStabilityMachine` (`RLock`), `ScaleUARTReader._lifecycle_lock` (`RLock`), `_argus_probe_lock` (`Lock`).
 
@@ -122,7 +122,7 @@ Package `src/devices/wifi/` drives NetworkManager through `nmcli` (via `sudo -n`
 
 | Variable | Purpose |
 | :--- | :--- |
-| `DEVICE_KEY` | Gluvok device key, sent as `x-api-key`. Required. |
+| `DEVICE_KEY` | Janus device key, sent as `x-api-key`. Required. |
 | `BASE_URL` | Cloud base URL, `https`. Required. |
 | `SUPERADMIN_PASS` | Console and portal admin password. Required. |
 | `HERMES_HOTSPOT_PASS` | Hotspot WPA2 passphrase, 8+ characters. Required. |

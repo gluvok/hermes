@@ -36,7 +36,7 @@ def parse_cloud_response(
     if response.status_code in (200, 201):
         entry_id = _entry_id(response.json() if response.content else {})
         record_cloud_auth(accepted=True)
-        logger.info(f"[Gluvok API] Entry #{entry_id} created successfully (HTTP {response.status_code})")
+        logger.info(f"[Janus API] Entry #{entry_id} created successfully (HTTP {response.status_code})")
         record_cloud_event("CLOUD", f"Entry #{entry_id} created: {safe_plate} @ {weight:.3f} kg")
         return True, entry_id, None, False
 
@@ -51,7 +51,7 @@ def parse_cloud_response(
         record_cloud_auth(accepted=False)
     event_type = event_map.get(response.status_code, "CLOUD_UPLOAD_ERROR")
     record_cloud_event(event_type, err_msg, is_error=True)
-    logger.error(f"[Gluvok API] POST /api/entries/automatic failed {err_msg}")
+    logger.error(f"[Janus API] POST /api/entries/automatic failed {err_msg}")
     return False, None, err_msg, False
 
 

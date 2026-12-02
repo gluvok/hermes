@@ -1,1 +1,1 @@
-# Gluvok Raspberry Pi Python Application Source Package
+# Janus Raspberry Pi Python Application Source Package

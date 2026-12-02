@@ -4,7 +4,7 @@
     uv run python scripts/simulate.py offline-queue -v
     uv run python scripts/simulate.py --realtime   production timings (10 s stability, 4 s / 8 s back-off)
 
-The scale, cameras, Argus and the Gluvok cloud are replaced by one local HTTP server and a weight
+The scale, cameras, Argus and the Janus cloud are replaced by one local HTTP server and a weight
 feeder. Everything between them is the real code: UART packet parser, stability machine, session,
 upload client, outbox and LED controller. Each scenario runs in its own process, because
 HERMES_OFFLINE_QUEUE and BASE_URL are read once, when the config is built.
@@ -80,7 +80,7 @@ class World:
 
 
 def _serve(world: World) -> str:
-    """Starts the stand-in for the cameras, Argus and the Gluvok cloud; returns its base URL."""
+    """Starts the stand-in for the cameras, Argus and the Janus cloud; returns its base URL."""
 
     class Handler(BaseHTTPRequestHandler):
         def _reply(self, status: int, body: bytes, ctype: str = "application/json") -> None:
@@ -131,7 +131,7 @@ def _configure_hermes(base: str, world: World, realtime: bool) -> None:
     from src.config.runtime import RuntimeConfig
     from src.core.outbox import drain, store
     from src.core.session import anpr_sampling, manager
-    from src.integrations.gluvok import client
+    from src.integrations.janus import client
 
     buf = io.BytesIO()
     Image.effect_noise((320, 240), 64).convert("RGB").save(buf, "JPEG")

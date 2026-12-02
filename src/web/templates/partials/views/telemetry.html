@@ -1,0 +1,23 @@
+      <!-- ══════════════════════════════════════════════════════════════════ -->
+      <!-- VIEW 6: TELEMETRY LOGS                                             -->
+      <!-- ══════════════════════════════════════════════════════════════════ -->
+      <div id="view-telemetry" class="hidden space-y-6">
+        <div class="p-6 rounded-xl border border-border bg-card text-card-foreground shadow-sm space-y-6">
+          <div class="flex items-center justify-between pb-4 border-b border-border">
+            <div class="flex items-center gap-3">
+              <div class="p-2.5 rounded-lg bg-secondary text-primary">
+                <i data-lucide="terminal" class="w-5 h-5"></i>
+              </div>
+              <div>
+                <h2 class="text-base font-semibold text-foreground">System Telemetry Feed</h2>
+                <p class="text-xs text-muted-foreground">In-memory circular event buffer with sub-second timestamps</p>
+              </div>
+            </div>
+            <button onclick="fetchStatus(true)" class="px-3 py-1.5 rounded-lg border border-border bg-secondary hover:bg-secondary/80 text-xs font-semibold text-foreground transition">Refresh Stream</button>
+          </div>
+
+          <div id="events-log" class="custom-scrollbar p-4 rounded-xl bg-zinc-950 border border-zinc-900 font-mono text-xs text-zinc-300 space-y-1.5 min-h-[300px] max-h-[500px] overflow-y-auto leading-relaxed">
+            <div class="text-zinc-600">[System] Initializing live telemetry stream...</div>
+          </div>
+        </div>
+      </div>

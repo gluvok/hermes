@@ -9,7 +9,7 @@ from src.core.stability import ScaleStabilityMachine
 
 
 class TestThreadingIsolation(unittest.TestCase):
-    @patch("src.integrations.gluvok.post_to_cloud")
+    @patch("src.integrations.janus.post_to_cloud")
     @patch("src.devices.is_wifi_connected", return_value=True)
     def test_trigger_upload_is_non_blocking(self, _mock_wifi, mock_post):
         mock_post.return_value = (False, None, "HTTP 503: down", False)  # queued, into the test's outbox db

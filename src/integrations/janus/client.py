@@ -17,12 +17,12 @@ from src.config.constants import (
     CLOUD_POST_TIMEOUT,
     CLOUD_RETRY_AFTER_MAX_S,
 )
-from src.integrations.gluvok.payload import (
+from src.integrations.janus.payload import (
     build_multipart_files,
     normalize_plate,
     package_to_entry,
 )
-from src.integrations.gluvok.response import parse_cloud_response, record_cloud_event
+from src.integrations.janus.response import parse_cloud_response, record_cloud_event
 
 logger = logging.getLogger(__name__)
 
@@ -99,11 +99,11 @@ def _post_with_fallbacks(
         and "vehicle_number" in data
         and "vehicle registration" in response.text.lower()
     ):
-        logger.warning(f"[Gluvok API] Plate '{data['vehicle_number']}' rejected; re-posting without vehicle_number.")
+        logger.warning(f"[Janus API] Plate '{data['vehicle_number']}' rejected; re-posting without vehicle_number.")
         data = {k: v for k, v in data.items() if k != "vehicle_number"}
         response = post(data, files)
     if response.status_code == 400 and has_images and "storage" in response.text.lower():
-        logger.warning("[Gluvok API] Storage failed on remote server. Retrying without image payload...")
+        logger.warning("[Janus API] Storage failed on remote server. Retrying without image payload...")
         response = post(data, [("images", (filename, b"", "image/jpeg"))])
     return response
 
@@ -118,7 +118,7 @@ def transmit_entry_multipart(
     on_retry: Callable[[], None] | None = None,
 ) -> tuple[bool, str | None, str | None, bool]:
     """
-    Submits vehicle weighment session to Gluvok API (/api/entries/automatic) matching the curl specification:
+    Submits vehicle weighment session to Janus API (/api/entries/automatic) matching the curl specification:
       curl -X POST "https://gluvok.vercel.app/api/entries/automatic" \\
         -H "x-api-key: $DEVICE_KEY" \\
         -H "Idempotency-Key: <uuidv7>" \\
@@ -134,7 +134,7 @@ def transmit_entry_multipart(
     headers, data, files, has_images = _build_request(
         detected_vehicle_number, weight, images, image_bytes, filename, idempotency_key
     )
-    logger.info(f"[Gluvok API] Transmitting multipart entry: Vehicle='{safe_plate}', Weight={weight:.3f} kg")
+    logger.info(f"[Janus API] Transmitting multipart entry: Vehicle='{safe_plate}', Weight={weight:.3f} kg")
 
     try:
         # Per-upload session: the retrying adapter is not shared across upload threads.
@@ -148,13 +148,13 @@ def transmit_entry_multipart(
 
     except requests.exceptions.ReadTimeout as e:
         err_msg = f"ReadTimeout: {e}"
-        logger.warning(f"[Gluvok API] Read timeout awaiting response from server: {err_msg}")
+        logger.warning(f"[Janus API] Read timeout awaiting response from server: {err_msg}")
         record_cloud_event("CLOUD_UPLOAD_ERROR", err_msg, is_error=True)
         return False, None, err_msg, True
 
     except (requests.RequestException, OSError, ValueError) as e:
         err_msg = f"{type(e).__name__}: {e}"
-        logger.error(f"[Gluvok API] Network exception during transmission: {err_msg}")
+        logger.error(f"[Janus API] Network exception during transmission: {err_msg}")
         record_cloud_event("CLOUD_UPLOAD_ERROR", err_msg, is_error=True)
         return False, None, err_msg, False
 

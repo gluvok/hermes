@@ -1,0 +1,106 @@
+      <!-- ══════════════════════════════════════════════════════════════════ -->
+      <!-- VIEW 1: OVERVIEW DASHBOARD                                         -->
+      <!-- ══════════════════════════════════════════════════════════════════ -->
+      <div id="view-overview" class="space-y-6">
+        
+        <!-- Metrics Grid -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          
+          <!-- Metric 1: Scale -->
+          <div onclick="switchTab('scale')" class="p-5 rounded-xl border border-border bg-card text-card-foreground shadow-sm hover:border-emerald-500/40 transition cursor-pointer flex flex-col justify-between space-y-4">
+            <div class="flex items-center justify-between text-xs text-muted-foreground font-medium">
+              <span>Scale Indicator</span>
+              <span id="ov-scale-state" class="px-2 py-0.5 rounded-full text-xs font-bold bg-secondary text-foreground">IDLE</span>
+            </div>
+            <div>
+              <div id="ov-weight" class="text-3xl font-extrabold font-mono text-emerald-400">0.000 <span class="text-sm font-normal text-muted-foreground">kg</span></div>
+              <p id="ov-scale-port" class="text-xs font-mono text-muted-foreground mt-1">/dev/ttyAMA0 @ 1200 baud</p>
+            </div>
+            <div class="text-xs text-muted-foreground flex items-center justify-between border-t border-border pt-2">
+              <span id="ov-stability-label">10s Stability Machine</span>
+              <i data-lucide="arrow-right" class="w-3.5 h-3.5"></i>
+            </div>
+          </div>
+
+          <!-- Metric 2: ANPR -->
+          <div onclick="switchTab('anpr')" class="p-5 rounded-xl border border-border bg-card text-card-foreground shadow-sm hover:border-sky-500/40 transition cursor-pointer flex flex-col justify-between space-y-4">
+            <div class="flex items-center justify-between text-xs text-muted-foreground font-medium">
+              <span>ANPR Microservice</span>
+              <span id="ov-argus-badge" class="px-2 py-0.5 rounded-full text-xs font-bold bg-sky-500/10 text-sky-400 border border-sky-500/20">ONLINE</span>
+            </div>
+            <div>
+              <div class="text-lg font-bold text-foreground">YOLO + RapidOCR</div>
+              <p class="text-xs font-mono text-muted-foreground mt-1">Port 8000 (FastAPI)</p>
+            </div>
+            <div class="text-xs text-muted-foreground flex items-center justify-between border-t border-border pt-2">
+              <span>Top Plate OCR</span>
+              <i data-lucide="arrow-right" class="w-3.5 h-3.5"></i>
+            </div>
+          </div>
+
+          <!-- Metric 3: Cloud -->
+          <div onclick="switchTab('cloud')" class="p-5 rounded-xl border border-border bg-card text-card-foreground shadow-sm hover:border-violet-500/40 transition cursor-pointer flex flex-col justify-between space-y-4">
+            <div class="flex items-center justify-between text-xs text-muted-foreground font-medium">
+              <span>Cloud Transfer</span>
+              <span id="ov-sb-badge" class="px-2 py-0.5 rounded-full text-xs font-bold bg-muted text-muted-foreground border border-border">CHECKING...</span>
+            </div>
+            <div>
+              <div class="text-base font-bold text-foreground truncate">Janus Cloud</div>
+              <p class="text-xs text-muted-foreground mt-1">/api/entries/automatic</p>
+            </div>
+            <div class="text-xs text-muted-foreground flex items-center justify-between border-t border-border pt-2">
+              <span>API Key Auth</span>
+              <i data-lucide="arrow-right" class="w-3.5 h-3.5"></i>
+            </div>
+          </div>
+
+          <!-- Metric 4: Wi-Fi -->
+          <div onclick="switchTab('wifi')" class="p-5 rounded-xl border border-border bg-card text-card-foreground shadow-sm hover:border-amber-500/40 transition cursor-pointer flex flex-col justify-between space-y-4">
+            <div class="flex items-center justify-between text-xs text-muted-foreground font-medium">
+              <span>Local Network</span>
+              <span id="ov-wifi-badge" class="px-2 py-0.5 rounded-full text-xs font-bold bg-muted text-muted-foreground border border-border">CHECKING...</span>
+            </div>
+            <div>
+              <div id="ov-wifi-ssid" class="text-base font-bold text-foreground truncate">Checking Network...</div>
+              <p class="text-xs text-muted-foreground mt-1">Fallback AP: hermes</p>
+            </div>
+            <div class="text-xs text-muted-foreground flex items-center justify-between border-t border-border pt-2">
+              <span>Watchdog Active</span>
+              <i data-lucide="arrow-right" class="w-3.5 h-3.5"></i>
+            </div>
+          </div>
+
+        </div>
+
+        <!-- Latest Weighment Outcome Card -->
+        <div class="p-6 rounded-xl border border-border bg-card text-card-foreground shadow-sm">
+          <div class="flex items-center justify-between pb-4 border-b border-border">
+            <div class="flex items-center gap-3">
+              <div class="p-2.5 rounded-lg bg-secondary text-primary">
+                <i data-lucide="truck" class="w-5 h-5"></i>
+              </div>
+              <div>
+                <h2 class="text-base font-semibold text-foreground">Latest Weighment Session</h2>
+                <p class="text-xs text-muted-foreground">Most recent weighbridge record transmitted to Janus API</p>
+              </div>
+            </div>
+            <span id="ov-session-id" class="text-xs font-mono text-muted-foreground">No session yet</span>
+          </div>
+
+          <div class="grid grid-cols-1 md:grid-cols-3 gap-6 pt-5">
+            <div>
+              <span class="text-xs font-medium text-muted-foreground block">Recognized Vehicle Plate</span>
+              <div id="ov-plate" class="text-2xl font-extrabold font-mono text-sky-400 mt-1">READY</div>
+            </div>
+            <div>
+              <span class="text-xs font-medium text-muted-foreground block">Confirmed Stable Weight</span>
+              <div id="ov-confirmed-weight" class="text-2xl font-extrabold font-mono text-emerald-400 mt-1">0.000 kg</div>
+            </div>
+            <div>
+              <span class="text-xs font-medium text-muted-foreground block">Timestamp</span>
+              <div id="ov-last-time" class="text-sm font-medium text-foreground mt-1.5">Waiting for scale trigger...</div>
+            </div>
+          </div>
+        </div>
+
+      </div>

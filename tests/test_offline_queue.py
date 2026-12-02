@@ -51,7 +51,7 @@ def _drain(result: tuple[bool, str | None, str | None, bool], rows: int = 2) -> 
     for n in range(rows):
         outbox.enqueue(f"k{n}", "MH12AB1234", 100.0 + n, [])
     assert led_controller.current_color == LEDColor.CYAN
-    with patch("src.integrations.gluvok.transmit_entry_multipart", return_value=result):
+    with patch("src.integrations.janus.transmit_entry_multipart", return_value=result):
         outbox.drain_once()
     return led_controller.current_color
 

@@ -2,7 +2,7 @@
 test_online_transmission.py — Online Transmission & Offline Discard Tests
 ==========================================================================
 Verifies that:
-1. Online weighments transmit directly to Gluvok Cloud API via post_to_cloud.
+1. Online weighments transmit directly to Janus Cloud API via post_to_cloud.
 2. Offline weighments are queued in the outbox, not discarded, and never touch the old spool tables.
 3. SQLite database retains Wi-Fi network credentials while spool tables are removed.
 """
@@ -35,7 +35,7 @@ class TestOnlineTransmission(unittest.TestCase):
             "camera_snapshots": {"anpr_1": b"fake_cam1_jpeg"},
         }
 
-    @patch("src.integrations.gluvok.post_to_cloud", return_value=(True, "42", None, False))
+    @patch("src.integrations.janus.post_to_cloud", return_value=(True, "42", None, False))
     @patch("src.devices.is_wifi_connected", return_value=True)
     def test_online_upload_triggers_direct_cloud_post(self, mock_wifi, mock_post):
         self.machine._is_online = True
@@ -51,7 +51,7 @@ class TestOnlineTransmission(unittest.TestCase):
             mock_post.assert_called_once_with(self.package, idempotency_key=ANY, on_retry=ANY)
             mock_led.assert_called_once()
 
-    @patch("src.integrations.gluvok.post_to_cloud")
+    @patch("src.integrations.janus.post_to_cloud")
     @patch("src.devices.is_wifi_connected", return_value=True)
     def test_offline_weighment_is_queued_not_posted(self, mock_wifi, mock_post):
         from src.core import outbox
@@ -104,7 +104,7 @@ class TestOnlineTransmission(unittest.TestCase):
 
 @patch("src.devices.led_controller")
 @patch(
-    "src.integrations.gluvok.post_to_cloud",
+    "src.integrations.janus.post_to_cloud",
     return_value=(False, None, "HTTP 401: no", False),
 )
 def test_failed_upload_does_not_light_cloud_success(mock_post, mock_led):
@@ -113,7 +113,7 @@ def test_failed_upload_does_not_light_cloud_success(mock_post, mock_led):
 
 
 @patch("src.devices.led_controller")
-@patch("src.integrations.gluvok.post_to_cloud", return_value=(True, "42", None, False))
+@patch("src.integrations.janus.post_to_cloud", return_value=(True, "42", None, False))
 def test_successful_upload_lights_cloud_success(mock_post, mock_led):
     ScaleStabilityMachine()._transmit_online_weighment({"session_id": "S1"})
     mock_led.trigger_recorded.assert_called_once()
@@ -131,7 +131,7 @@ def test_drop_below_threshold_during_session_sets_led_idle(mock_sm, mock_led):
 @patch("src.config.config.offline_queue_enabled", True)
 @patch("src.devices.led_controller")
 @patch(
-    "src.integrations.gluvok.post_to_cloud",
+    "src.integrations.janus.post_to_cloud",
     return_value=(False, None, "HTTP 500: boom", False),
 )
 def test_failed_upload_is_queued_not_lost(mock_post, mock_led):
@@ -146,7 +146,7 @@ def test_failed_upload_is_queued_not_lost(mock_post, mock_led):
 @patch("src.config.config.offline_queue_enabled", False)
 @patch("src.devices.led_controller")
 @patch(
-    "src.integrations.gluvok.post_to_cloud",
+    "src.integrations.janus.post_to_cloud",
     return_value=(False, None, "HTTP 500: boom", False),
 )
 def test_failed_upload_is_dropped_and_counted_when_the_queue_is_off(mock_post, mock_led):
@@ -158,7 +158,7 @@ def test_failed_upload_is_dropped_and_counted_when_the_queue_is_off(mock_post, m
 
 @patch("src.config.config.offline_queue_enabled", True)
 @patch("src.devices.led_controller")
-@patch("src.integrations.gluvok.post_to_cloud", side_effect=OSError("link down"))
+@patch("src.integrations.janus.post_to_cloud", side_effect=OSError("link down"))
 def test_upload_exception_is_queued_not_lost(mock_post, mock_led):
     reset_telemetry()
     ScaleStabilityMachine()._transmit_online_weighment({"session_id": "S1"})
@@ -167,7 +167,7 @@ def test_upload_exception_is_queued_not_lost(mock_post, mock_led):
 
 
 @patch("src.devices.led_controller")
-@patch("src.integrations.gluvok.post_to_cloud", return_value=(True, "42", None, False))
+@patch("src.integrations.janus.post_to_cloud", return_value=(True, "42", None, False))
 def test_successful_upload_does_not_count_as_unsent(mock_post, mock_led):
     reset_telemetry()
     ScaleStabilityMachine()._transmit_online_weighment({"session_id": "S1"})

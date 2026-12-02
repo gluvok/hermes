@@ -12,7 +12,7 @@ scripts/                build.py (Nuitka), deploy.py, package.py, simulate.py (w
 src/config/             Settings, SQLite overrides
 src/core/               session/, stability machine, outbox/, telemetry, DB init, Wi-Fi vault, logging
 src/devices/            scale/, camera.py, led/, wifi/
-src/integrations/       anpr/ (Argus), gluvok/ (cloud)
+src/integrations/       anpr/ (Argus), janus/ (cloud)
 src/services/           image_compressor.py
 src/web/                Flask app, auth, validation, blueprints, templates, static
 tests/                  pytest suite
@@ -65,7 +65,7 @@ Constants: `INTER_CHAR_TIMEOUT_S=0.3`, `MAX_BUFFER_LEN=256`, `SCALE_TIMEOUT=0.05
 | :--- | :--- |
 | `runner.py` | `run_nmcli` (locked, `sudo -n` when not root), `get_wifi_interface`, simulation mode |
 | `activity.py` | `nmcli_lock`, `suspend_watchdog`, `is_watchdog_suspended` |
-| `connectivity.py` | `is_network_connected` (TCP to the Gluvok cloud host first, then 1.1.1.1:53 and 8.8.8.8:53, 1.5 s each) |
+| `connectivity.py` | `is_network_connected` (TCP to the Janus cloud host first, then 1.1.1.1:53 and 8.8.8.8:53, 1.5 s each) |
 | `watchdog.py` | `WiFiWatchdog` thread, `notify_network_status`, start, stop, `is_watchdog_running` |
 | `hotspot.py` | `start_hotspot`, `stop_hotspot`, `start_emergency_hotspot`, `stop_emergency_hotspot`, `is_hotspot_active` |
 | `connection.py` | `connect_wifi`, `connect_to_wifi`, `get_active_wifi_ssid` |
@@ -82,7 +82,7 @@ Constants: `INTER_CHAR_TIMEOUT_S=0.3`, `MAX_BUFFER_LEN=256`, `SCALE_TIMEOUT=0.05
 ## `src/integrations/`
 
 - **`anpr/`** (`client.py`, `parsing.py`, `consensus.py`): `send_frame_to_anpr_server` returns `(plate, status)`; `dispatch_anpr_batch` and `send_and_record_anpr_frame` run it in a pool; `get_highest_frequency_plate` votes; `resolve_anpr_endpoint` maps `0.0.0.0` to `127.0.0.1` and appends `/recognize`. Reads `results[0].plate` from Argus responses, or flat keys (`plate`, `number_plate`, `plate_number`, `text`, `result`). `_parse_vehicle_box` turns `results[0].vehicle_box` (or a flat `vehicle_box`) `[x1, y1, x2, y2]` into four ints, or `None` if malformed, non-finite or of no area; `send_frame_to_anpr_server(..., meta_out=)` and `send_and_record_anpr_frame(..., box_callback=)` pass it on to `record_anpr_detection`.
-- **`gluvok/`** (`payload.py`, `client.py`, `response.py`): `post_to_cloud(package)` builds the image list and calls `transmit_entry_multipart(...)`, which returns `(ok, entry_id, error, timed_out)`. Retries 408/429/5xx/timeouts up to 3 times with one `Idempotency-Key`; sends at most 3 images. `is_validation_rejection(err)` is true for a 4xx the entry itself caused (400, 413, 422, ...) and false for 401/403/404/408/429, which stay in the outbox. Plates that are empty or placeholders (`UNKNOWN`, `NONE`, `NULL`, `SUCCESS`, ...) are sent without `vehicle_number` (janus stores null).
+- **`janus/`** (`payload.py`, `client.py`, `response.py`): `post_to_cloud(package)` builds the image list and calls `transmit_entry_multipart(...)`, which returns `(ok, entry_id, error, timed_out)`. Retries 408/429/5xx/timeouts up to 3 times with one `Idempotency-Key`; sends at most 3 images. `is_validation_rejection(err)` is true for a 4xx the entry itself caused (400, 413, 422, ...) and false for 401/403/404/408/429, which stay in the outbox. Plates that are empty or placeholders (`UNKNOWN`, `NONE`, `NULL`, `SUCCESS`, ...) are sent without `vehicle_number` (janus stores null).
 
 ## `src/services/image_compressor.py`
 

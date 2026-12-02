@@ -21,7 +21,7 @@ _drain_wake = threading.Event()  # cuts the wait between passes short
 
 def drain_once(stop: threading.Event | None = None) -> None:
     """Replays the oldest rows until the outbox is empty or the cloud pushes back."""
-    from src.integrations.gluvok import (
+    from src.integrations.janus import (
         is_validation_rejection,
         transmit_entry_multipart,
     )

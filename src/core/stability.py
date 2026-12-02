@@ -170,7 +170,7 @@ class ScaleStabilityMachine:
         self._evaluate_stability_window(parsed_weight, now)
 
     def _trigger_upload(self, session_package: dict[str, Any]) -> str:
-        """Transmits session directly to Gluvok Cloud if online; queues it in the outbox if offline."""
+        """Transmits session directly to Janus Cloud if online; queues it in the outbox if offline."""
         session_id = str(session_package.get("session_id", "UNKNOWN"))
 
         if not self._is_online:
@@ -179,7 +179,7 @@ class ScaleStabilityMachine:
             from src.core import outbox
             from src.core.telemetry import record_system_event
             from src.devices import led_controller
-            from src.integrations.gluvok import package_to_entry
+            from src.integrations.janus import package_to_entry
 
             if outbox.enqueue(str(uuid.uuid7()), *package_to_entry(session_package)):
                 record_system_event("WEIGHMENT_QUEUED", f"Session {session_id} queued: Wi-Fi offline")
@@ -200,7 +200,7 @@ class ScaleStabilityMachine:
         from src.core import outbox
         from src.core.telemetry import record_unsent_weighment
         from src.devices import led_controller
-        from src.integrations.gluvok import (
+        from src.integrations.janus import (
             is_validation_rejection,
             package_to_entry,
             post_to_cloud,

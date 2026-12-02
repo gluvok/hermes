@@ -1,4 +1,4 @@
-"""connectivity.py — Probes Gluvok cloud host first, with DNS socket fallback."""
+"""connectivity.py — Probes Janus cloud host first, with DNS socket fallback."""
 from __future__ import annotations
 
 import socket
@@ -21,7 +21,7 @@ def _check_targets() -> tuple[tuple[str, int], ...]:
 
 
 def is_network_connected(timeout: float = 1.5) -> bool:
-    """Probes Gluvok cloud host first, then DNS targets, to verify connectivity."""
+    """Probes Janus cloud host first, then DNS targets, to verify connectivity."""
     # ponytail: getaddrinfo is unbounded; watchdog-thread only, so it delays detection, never UART.
     for host, port in _check_targets():
         try:

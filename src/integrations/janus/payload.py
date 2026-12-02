@@ -35,11 +35,11 @@ def build_multipart_files(
 
     oversized = [fn for fn, b in valid_images if len(b) > CLOUD_MAX_IMAGE_BYTES]
     if oversized:
-        logger.warning(f"[Gluvok API] Dropping images over {CLOUD_MAX_IMAGE_BYTES} bytes: {oversized}")
+        logger.warning(f"[Janus API] Dropping images over {CLOUD_MAX_IMAGE_BYTES} bytes: {oversized}")
         valid_images = [(fn, b) for fn, b in valid_images if len(b) <= CLOUD_MAX_IMAGE_BYTES]
 
     if len(valid_images) > CLOUD_MAX_IMAGES:
-        logger.warning(f"[Gluvok API] {len(valid_images)} images; sending first {CLOUD_MAX_IMAGES}.")
+        logger.warning(f"[Janus API] {len(valid_images)} images; sending first {CLOUD_MAX_IMAGES}.")
         valid_images = valid_images[:CLOUD_MAX_IMAGES]
 
     if valid_images:

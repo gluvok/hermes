@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import base64
 import json
+import re
 import unittest
 from unittest.mock import patch
 from urllib.parse import quote
@@ -40,12 +41,23 @@ class TestFlaskDiagnosticsApp(unittest.TestCase):
             conn.execute("DELETE FROM runtime_config;")
         config.runtime.reload()
 
+    def _page_with_assets(self, route="/"):
+        """The page's HTML followed by every /static/js and /static/css file it links, each of which must load."""
+        html = self.client.get(route).get_data(as_text=True)
+        assets = re.findall(r'(?:src|href)="(/static/(?:js|css)/[^"]+)"', html)
+        self.assertTrue(assets)
+        for url in assets:
+            res = self.client.get(url)
+            self.assertEqual(res.status_code, 200, url)
+            html += res.get_data(as_text=True)
+        return html
+
     def test_get_index_html(self):
         res = self.client.get("/")
         self.assertEqual(res.status_code, 200)
         self.assertIn("text/html", res.content_type)
-        html = res.get_data(as_text=True)
-        self.assertIn("Gluvok Hermes", html)
+        html = self._page_with_assets()
+        self.assertIn("Janus Hermes", html)
         self.assertIn("/static/tailwindcss.js", html)
         self.assertIn("/static/lucide.min.js", html)
         self.assertNotIn("unpkg.com", html)
@@ -54,8 +66,9 @@ class TestFlaskDiagnosticsApp(unittest.TestCase):
         self.assertIn("ANPR_CONNECTION_ERROR", html)
 
     def test_index_html_ui_consistency_elements(self):
-        res = self.client.get("/")
-        html = res.get_data(as_text=True)
+        html = self._page_with_assets()
+        for view in ("overview", "scale", "anpr", "cloud", "wifi", "telemetry", "config"):
+            self.assertIn(f'id="view-{view}"', html)
         self.assertIn('id="clear-wifi-btn"', html)
         self.assertIn("toggleWifiFormPasswordVisibility", html)
         self.assertIn('id="wifi-vault-badge"', html)
@@ -420,6 +433,7 @@ class TestFlaskDiagnosticsApp(unittest.TestCase):
         res = self.client.get("/wifi_portal")
         self.assertEqual(res.status_code, 200)
         self.assertIn("text/html", res.content_type)
+        self.assertIn("function handleLogin", self._page_with_assets("/wifi_portal"))
 
 
 if __name__ == "__main__":

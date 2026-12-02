@@ -1,0 +1,32 @@
+      <!-- ══════════════════════════════════════════════════════════════════ -->
+      <!-- VIEW 4: CLOUD TRANSFER                                             -->
+      <!-- ══════════════════════════════════════════════════════════════════ -->
+      <div id="view-cloud" class="hidden space-y-6">
+        <div class="p-6 rounded-xl border border-border bg-card text-card-foreground shadow-sm space-y-6">
+          <div class="flex items-center justify-between pb-4 border-b border-border">
+            <div class="flex items-center gap-3">
+              <div class="p-2.5 rounded-lg bg-violet-500/10 text-violet-400 border border-violet-500/20">
+                <i data-lucide="cloud" class="w-5 h-5"></i>
+              </div>
+              <div>
+                <h2 class="text-base font-semibold text-foreground">Janus Cloud Transfer</h2>
+                <p class="text-xs text-muted-foreground">Multipart/form-data weighment transmission to https://gluvok.vercel.app</p>
+              </div>
+            </div>
+            <span id="cloud-live-status-pill" class="px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">CONFIGURED</span>
+          </div>
+
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div id="cloud-unsent-card" class="p-4 rounded-xl border border-border bg-secondary/30 space-y-2">
+              <span class="text-xs text-muted-foreground font-medium block">Unsent Weighments (since startup)</span>
+              <div id="cloud-unsent-val" class="text-xl font-bold font-mono text-foreground">0</div>
+            </div>
+            <div class="p-4 rounded-xl border border-border bg-secondary/30 space-y-2">
+              <span class="text-xs text-muted-foreground font-medium block">Device Credentials</span>
+              <div class="text-sm font-semibold font-mono text-emerald-400 flex items-center gap-2">
+                <i data-lucide="shield-check" class="w-4 h-4"></i> Secured in Hardware
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>

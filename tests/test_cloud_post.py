@@ -14,9 +14,9 @@ from src.config import ConfigManager, config
 from src.config.constants import CLOUD_MAX_IMAGE_BYTES
 from src.config.manager import _base_url
 from src.core.telemetry import get_error_counts, get_system_events, reset_telemetry
-from src.integrations.gluvok import post_to_cloud, transmit_entry_multipart
-from src.integrations.gluvok.client import _RETRY
-from src.integrations.gluvok.payload import build_multipart_files
+from src.integrations.janus import post_to_cloud, transmit_entry_multipart
+from src.integrations.janus.client import _RETRY
+from src.integrations.janus.payload import build_multipart_files
 
 
 class TestCloudPost(unittest.TestCase):
@@ -29,7 +29,7 @@ class TestCloudPost(unittest.TestCase):
     def tearDown(self):
         reset_telemetry()
 
-    @patch("src.integrations.gluvok.client.requests.Session.post")
+    @patch("src.integrations.janus.client.requests.Session.post")
     def test_post_to_cloud_success_201_preserves_payload(self, mock_post: Mock):
         mock_resp = Mock(status_code=201, content=b'{"data": {"entry_id": 99}}')
         mock_resp.json.return_value = {"data": {"entry_id": 99}}
@@ -69,7 +69,7 @@ class TestCloudPost(unittest.TestCase):
         events = get_system_events()
         self.assertTrue(any("Entry #99 created" in ev["message"] for ev in events))
 
-    @patch("src.integrations.gluvok.client.requests.Session.post")
+    @patch("src.integrations.janus.client.requests.Session.post")
     def test_post_to_cloud_no_plate_omits_vehicle_number(self, mock_post: Mock):
         mock_resp = Mock(status_code=201, content=b'{"data": {"entry_id": 7}}')
         mock_resp.json.return_value = {"data": {"entry_id": 7}}
@@ -79,7 +79,7 @@ class TestCloudPost(unittest.TestCase):
 
         self.assertEqual(mock_post.call_args.kwargs["data"], {"weight": "100.0"})
 
-    @patch("src.integrations.gluvok.client.requests.Session.post")
+    @patch("src.integrations.janus.client.requests.Session.post")
     def test_post_to_cloud_sends_with_device_key_only(self, mock_post: Mock):
         mock_post.return_value = Mock(status_code=201, content=b'{"data": {"entry_id": 5}}')
         mock_post.return_value.json.return_value = {"data": {"entry_id": 5}}
@@ -88,7 +88,7 @@ class TestCloudPost(unittest.TestCase):
         self.assertTrue(result[0])
         mock_post.assert_called_once()
 
-    @patch("src.integrations.gluvok.client.requests.Session.post")
+    @patch("src.integrations.janus.client.requests.Session.post")
     def test_post_to_cloud_401_unauthorized(self, mock_post: Mock):
         mock_resp = Mock(status_code=401, content=b"Unauthorized", text="Unauthorized")
         mock_post.return_value = mock_resp
@@ -99,7 +99,7 @@ class TestCloudPost(unittest.TestCase):
         error_counts = get_error_counts()
         self.assertGreaterEqual(error_counts.get("CLOUD_AUTH_FAILED", 0), 1)
 
-    @patch("src.integrations.gluvok.client.requests.Session.post")
+    @patch("src.integrations.janus.client.requests.Session.post")
     def test_post_to_cloud_403_forbidden(self, mock_post: Mock):
         mock_resp = Mock(status_code=403, content=b"Forbidden", text="Device deactivated")
         mock_post.return_value = mock_resp
@@ -110,7 +110,7 @@ class TestCloudPost(unittest.TestCase):
         error_counts = get_error_counts()
         self.assertGreaterEqual(error_counts.get("CLOUD_AUTH_FORBIDDEN", 0), 1)
 
-    @patch("src.integrations.gluvok.client.requests.Session.post")
+    @patch("src.integrations.janus.client.requests.Session.post")
     def test_post_to_cloud_400_bad_request(self, mock_post: Mock):
         mock_resp = Mock(status_code=400, content=b"Bad Request", text="Invalid weight")
         mock_post.return_value = mock_resp
@@ -121,7 +121,7 @@ class TestCloudPost(unittest.TestCase):
         error_counts = get_error_counts()
         self.assertGreaterEqual(error_counts.get("CLOUD_VALIDATION_ERROR", 0), 1)
 
-    @patch("src.integrations.gluvok.client.requests.Session.post")
+    @patch("src.integrations.janus.client.requests.Session.post")
     def test_post_to_cloud_500_server_error(self, mock_post: Mock):
         mock_resp = Mock(status_code=500, content=b"Server Error", text="Internal Error")
         mock_post.return_value = mock_resp
@@ -132,7 +132,7 @@ class TestCloudPost(unittest.TestCase):
         error_counts = get_error_counts()
         self.assertGreaterEqual(error_counts.get("CLOUD_UPLOAD_ERROR", 0), 1)
 
-    @patch("src.integrations.gluvok.client.requests.Session.post")
+    @patch("src.integrations.janus.client.requests.Session.post")
     def test_post_to_cloud_network_exception(self, mock_post: Mock):
         mock_post.side_effect = requests.ConnectionError("Connection refused")
 
@@ -142,7 +142,7 @@ class TestCloudPost(unittest.TestCase):
         error_counts = get_error_counts()
         self.assertGreaterEqual(error_counts.get("CLOUD_UPLOAD_ERROR", 0), 1)
 
-    @patch("src.integrations.gluvok.client.requests.Session.post")
+    @patch("src.integrations.janus.client.requests.Session.post")
     def test_post_to_cloud_with_camera_snapshots(self, mock_post: Mock):
         mock_resp = Mock(status_code=201, content=b'{"data": {"entry_id": 105}}')
         mock_resp.json.return_value = {"data": {"entry_id": 105}}
@@ -165,7 +165,7 @@ class TestCloudPost(unittest.TestCase):
         filenames = [f[1][0] for f in files]
         self.assertEqual(filenames, ["truck_anpr_1.jpg", "truck_anpr_2.jpg", "truck_aux_1.jpg"])
 
-    @patch("src.integrations.gluvok.client.requests.Session.post")
+    @patch("src.integrations.janus.client.requests.Session.post")
     def test_post_to_cloud_storage_retry_uses_api_key_header(self, mock_post: Mock):
         storage_err = Mock(status_code=400, content=b"storage error", text="storage error")
         ok_resp = Mock(status_code=201, content=b'{"data": {"entry_id": 106}}')
@@ -185,7 +185,7 @@ class TestCloudPost(unittest.TestCase):
         keys = {call.kwargs["headers"]["Idempotency-Key"] for call in mock_post.call_args_list}
         self.assertEqual(len(keys), 1)
 
-    @patch("src.integrations.gluvok.client.requests.Session.post")
+    @patch("src.integrations.janus.client.requests.Session.post")
     def test_post_to_cloud_caps_images_at_three(self, mock_post: Mock):
         mock_resp = Mock(status_code=201, content=b'{"data": {"entry_id": 107}}')
         mock_resp.json.return_value = {"data": {"entry_id": 107}}
@@ -207,7 +207,7 @@ class TestCloudPost(unittest.TestCase):
         filenames = [f[1][0] for f in files]
         self.assertEqual(filenames, ["truck_anpr_1.jpg", "truck_anpr_2.jpg", "truck_aux_1.jpg"])
 
-    @patch("src.integrations.gluvok.client.requests.Session.post")
+    @patch("src.integrations.janus.client.requests.Session.post")
     def test_post_to_cloud_invalid_plate_reposts_without_vehicle_number(self, mock_post: Mock):
         invalid = Mock(
             status_code=400,
@@ -234,7 +234,7 @@ class TestCloudPost(unittest.TestCase):
             second.kwargs["headers"]["Idempotency-Key"], first.kwargs["headers"]["Idempotency-Key"]
         )
 
-    @patch("src.integrations.gluvok.client.requests.Session.post")
+    @patch("src.integrations.janus.client.requests.Session.post")
     def test_post_to_cloud_429_records_rate_limited(self, mock_post: Mock):
         mock_post.return_value = Mock(status_code=429, content=b"slow down", text="Too many requests")
 

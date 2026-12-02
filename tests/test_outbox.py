@@ -22,7 +22,7 @@ from src.core.telemetry import (
     get_unsent_weighment_count,
     reset_telemetry,
 )
-from src.integrations.gluvok import is_validation_rejection, transmit_entry_multipart
+from src.integrations.janus import is_validation_rejection, transmit_entry_multipart
 
 PACKAGE = {
     "session_id": "S1",
@@ -73,7 +73,7 @@ def cloud(monkeypatch: pytest.MonkeyPatch) -> Generator[tuple[list[tuple[int, by
 
 def test_failed_post_is_persisted_with_its_key():
     failure = (False, None, "HTTP 503: down", False)
-    with patch("src.integrations.gluvok.post_to_cloud", return_value=failure) as post:
+    with patch("src.integrations.janus.post_to_cloud", return_value=failure) as post:
         ScaleStabilityMachine()._transmit_online_weighment(PACKAGE)
 
     key = post.call_args.kwargs["idempotency_key"]
@@ -126,7 +126,7 @@ def test_a_permanent_4xx_is_dropped_and_logged_so_it_cannot_block_the_queue(
     outbox.enqueue("bad", "MH12AB1234", 1.0, [])
     outbox.enqueue("good", "MH12AB1234", 2.0, [])
     replies = iter([(False, None, f"HTTP {status}: nope", False), (True, "7", None, False)])
-    with patch("src.integrations.gluvok.transmit_entry_multipart", side_effect=lambda *a, **k: next(replies)):
+    with patch("src.integrations.janus.transmit_entry_multipart", side_effect=lambda *a, **k: next(replies)):
         outbox.drain_once()
 
     assert outbox.next_row() is None  # "bad" was dropped, so "good" went out behind it
@@ -136,7 +136,7 @@ def test_a_permanent_4xx_is_dropped_and_logged_so_it_cannot_block_the_queue(
 
 def test_a_direct_post_rejected_with_a_permanent_4xx_is_counted_not_queued() -> None:
     rejection = (False, None, "HTTP 422: bad weight", False)
-    with patch("src.integrations.gluvok.post_to_cloud", return_value=rejection):
+    with patch("src.integrations.janus.post_to_cloud", return_value=rejection):
         ScaleStabilityMachine()._transmit_online_weighment(PACKAGE)
 
     assert outbox.next_row() is None
@@ -147,7 +147,7 @@ def test_a_direct_post_rejected_with_a_permanent_4xx_is_counted_not_queued() -> 
 def test_a_4xx_that_can_clear_up_keeps_the_row_at_the_head(status: int) -> None:
     outbox.enqueue("k1", "MH12AB1234", 1.0, [])
     with patch(
-        "src.integrations.gluvok.transmit_entry_multipart", return_value=(False, None, f"HTTP {status}: later", False)
+        "src.integrations.janus.transmit_entry_multipart", return_value=(False, None, f"HTTP {status}: later", False)
     ):
         outbox.drain_once()
 
@@ -253,7 +253,7 @@ def test_concurrent_enqueues_all_land():
 def test_an_accepted_upload_with_an_unexpected_body_is_still_accepted(body: object) -> None:
     from unittest.mock import Mock
 
-    from src.integrations.gluvok.response import parse_cloud_response
+    from src.integrations.janus.response import parse_cloud_response
 
     response = Mock(status_code=200, content=b"x")
     response.json.return_value = body

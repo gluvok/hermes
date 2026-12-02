@@ -1,6 +1,6 @@
 # src/integrations
 
-The two services Hermes talks to over HTTP. Import from the package (`from src.integrations.gluvok import post_to_cloud`), not from its files.
+The two services Hermes talks to over HTTP. Import from the package (`from src.integrations.janus import post_to_cloud`), not from its files.
 
 ## anpr/: Argus, the local plate reader
 
@@ -10,7 +10,7 @@ The two services Hermes talks to over HTTP. Import from the package (`from src.i
 | `parsing.py` | Reads the reply: plate, status code, vehicle bounding box |
 | `consensus.py` | Picks the plate seen most often during a session |
 
-## gluvok/: the Gluvok cloud
+## janus/: the Janus cloud
 
 | File | Role |
 | :--- | :--- |

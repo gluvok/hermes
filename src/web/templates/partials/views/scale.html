@@ -1,0 +1,25 @@
+      <!-- ══════════════════════════════════════════════════════════════════ -->
+      <!-- VIEW 2: SCALE INDICATOR                                            -->
+      <!-- ══════════════════════════════════════════════════════════════════ -->
+      <div id="view-scale" class="hidden space-y-6">
+        <div class="p-6 rounded-xl border border-border bg-card text-card-foreground shadow-sm space-y-6">
+          <div class="flex items-center justify-between pb-4 border-b border-border">
+            <div class="flex items-center gap-3">
+              <div class="p-2.5 rounded-lg bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
+                <i data-lucide="scale" class="w-5 h-5"></i>
+              </div>
+              <div>
+                <h2 class="text-base font-semibold text-foreground">Weighing Scale Indicator</h2>
+                <p id="scale-subtitle-port" class="text-xs text-muted-foreground">UART stream reader (/dev/ttyAMA0 @ 1200 baud) with 10s stability state machine</p>
+              </div>
+            </div>
+            <span id="scale-state-detail" class="px-2.5 py-1 rounded-full text-xs font-bold bg-secondary text-foreground">STATE: IDLE</span>
+          </div>
+
+          <div class="p-8 rounded-xl bg-zinc-950 border border-zinc-900 text-center space-y-2">
+            <span class="text-xs text-muted-foreground uppercase tracking-widest font-mono font-medium">Live Weight Stream</span>
+            <div id="scale-page-weight" class="text-6xl font-black font-mono text-emerald-400">0.000 <span class="text-2xl font-normal text-zinc-500">kg</span></div>
+            <div class="text-xs font-mono text-muted-foreground pt-2">Threshold: <span id="scale-thresh-disp" class="text-emerald-400 font-bold">-- kg</span> &bull; Tolerance: &plusmn;<span id="scale-tolerance-disp">2.0</span> kg continuous</div>
+          </div>
+        </div>
+      </div>

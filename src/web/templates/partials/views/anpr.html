@@ -1,0 +1,23 @@
+      <!-- ══════════════════════════════════════════════════════════════════ -->
+      <!-- VIEW 3: ANPR & CAMERAS                                             -->
+      <!-- ══════════════════════════════════════════════════════════════════ -->
+      <div id="view-anpr" class="hidden space-y-6">
+        <div class="p-6 rounded-xl border border-border bg-card text-card-foreground shadow-sm space-y-6">
+          <div class="flex items-center justify-between pb-4 border-b border-border">
+            <div class="flex items-center gap-3">
+              <div class="p-2.5 rounded-lg bg-sky-500/10 text-sky-400 border border-sky-500/20">
+                <i data-lucide="camera" class="w-5 h-5"></i>
+              </div>
+              <div>
+                <h2 class="text-base font-semibold text-foreground">ANPR & Optical Cameras</h2>
+                <p class="text-xs text-muted-foreground">Continuous 2s ANPR multi-camera capturing + Parallel overview snapshots</p>
+              </div>
+            </div>
+            <span id="anpr-live-status-pill" class="px-2.5 py-1 rounded-full text-xs font-bold bg-muted text-muted-foreground border border-border">CHECKING...</span>
+          </div>
+
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-4" id="anpr-error-cards">
+            <!-- Populated via JS with error catalog -->
+          </div>
+        </div>
+      </div>

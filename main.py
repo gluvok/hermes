@@ -1,12 +1,12 @@
 """
-main.py — Gluvok Weighment & ANPR Integration
+main.py — Janus Weighment & ANPR Integration
 ==============================================
 Core weighment indicator and ANPR multi-camera capture application.
 
 Layer architecture:
   src/core/         — Session lifecycle coordinator & 10s stability state machine
   src/devices/      — Hardware drivers (Scale serial stream, Cameras, Wi-Fi watchdog)
-  src/integrations/ — External services (Argus ANPR microservice, Gluvok Cloud API)
+  src/integrations/ — External services (Argus ANPR microservice, Janus Cloud API)
   src/web/          — Diagnostics web console (:8080) & local REST APIs
   src/config/       — Centralized settings & operational constants
 """
@@ -76,7 +76,7 @@ def setup():
     _warn_if_gil_enabled()
     logger.info("")
     logger.info("==============================================")
-    logger.info("Gluvok Weighment & ANPR System Starting...")
+    logger.info("Janus Weighment & ANPR System Starting...")
     logger.info("==============================================")
 
     # Initialize RGB LED indicator: Green (1s) -> Red (1s) -> Blue (1s) -> Idle
