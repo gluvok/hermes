@@ -36,7 +36,7 @@ class TestAnprVehicleCrop(unittest.TestCase):
     def _stabilize(self, weight: float) -> None:
         self.sm.on_weight_stabilized(weight)
         self.sm._post_stability_start_time = 0.0
-        # The background fleet capture must finish before a test patches square_crop_jpeg.
+        # The background fleet capture must finish before a test patches crop_jpeg.
         thread = self.sm._fleet_snapshot_thread
         assert thread is not None
         thread.join(timeout=2.0)
@@ -66,7 +66,7 @@ class TestAnprVehicleCrop(unittest.TestCase):
         with (
             patch("src.core.session.packaging.config") as mock_config,
             patch(
-                "src.core.session.packaging.square_crop_jpeg",
+                "src.core.session.packaging.crop_jpeg",
                 side_effect=lambda data, box, padding: b"cropped:" + data + f":{box}:{padding}".encode(),
             ) as mock_crop,
         ):
@@ -101,7 +101,7 @@ class TestAnprVehicleCrop(unittest.TestCase):
         self._stabilize(28000.0)
 
         with patch(
-            "src.core.session.packaging.square_crop_jpeg",
+            "src.core.session.packaging.crop_jpeg",
             side_effect=lambda data, box, padding: b"cropped:" + data,
         ) as mock_crop:
             pkg = self.sm.check_session_progress()
@@ -127,7 +127,7 @@ class TestAnprVehicleCrop(unittest.TestCase):
 
         self._stabilize(31000.0)
 
-        with patch("src.core.session.packaging.square_crop_jpeg") as mock_crop:
+        with patch("src.core.session.packaging.crop_jpeg") as mock_crop:
             pkg = self.sm.check_session_progress()
 
         self.assertIsNotNone(pkg)

@@ -11,11 +11,11 @@ import sysconfig
 _IMPORT_ALL = """
 import importlib, pkgutil, sys
 import src
-from src.services.image_compressor import square_crop_jpeg
+from src.services.image_compressor import crop_jpeg
 for m in pkgutil.walk_packages(src.__path__, "src."):
     importlib.import_module(m.name)
     assert not sys._is_gil_enabled(), m.name
-square_crop_jpeg(b"\\xff\\xd8not-a-jpeg")  # loads Pillow's lazy JPEG plugin path
+crop_jpeg(b"\\xff\\xd8not-a-jpeg")  # loads Pillow's lazy JPEG plugin path
 import main  # noqa: F401
 assert not sys._is_gil_enabled(), "main"
 """

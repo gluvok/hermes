@@ -20,7 +20,7 @@ from src.core.session import WeighbridgeSessionManager
 from src.core.stability import ScaleStabilityMachine, ScaleState
 from src.devices.scale import ScaleUARTReader
 from src.integrations.anpr import dispatch_anpr_batch
-from src.services.image_compressor import square_crop_jpeg
+from src.services.image_compressor import crop_jpeg
 from src.web import auth
 from src.web.app import create_app
 from src.web.blueprints.api import status as api
@@ -166,10 +166,10 @@ def test_parallel_compression_is_deterministic():
     img = Image.radial_gradient("L").resize((3840, 2160)).convert("RGB")
     buf = io.BytesIO()
     img.save(buf, "JPEG", quality=90)
-    expected = square_crop_jpeg(buf.getvalue())
+    expected = crop_jpeg(buf.getvalue())
 
     with ThreadPoolExecutor(8) as ex:
-        outs = list(ex.map(square_crop_jpeg, [buf.getvalue()] * 64))
+        outs = list(ex.map(crop_jpeg, [buf.getvalue()] * 64))
 
     assert expected is not None and outs == [expected] * 64
 

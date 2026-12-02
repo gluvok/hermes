@@ -46,7 +46,7 @@ Constants: `INTER_CHAR_TIMEOUT_S=0.3`, `MAX_BUFFER_LEN=256`, `SCALE_TIMEOUT=0.05
   - `trigger_mid_stability_fleet_capture()`, `on_weight_stabilized(weight)`: start `FleetCapture_<id>`; `on_weight_stabilized` also starts `ANPRLoop_<id>` (captures at 0 s, 1 s, ... 5 s).
   - `check_session_progress()` cancels Argus requests still queued when it finalizes.
   - `check_session_progress()`: after 5 s post-stability, marks completed and returns the package.
-  - Package keys: `session_id`, `weight`, `anpr_plate`, `camera_snapshots`, `total_anpr_samples`, `total_anpr_frames`, `anpr_status_counts`, `timestamp`. The last 5 frames per ANPR camera are kept as a fallback for a missing fleet snapshot. When the session completes, `_select_anpr_box_candidate` picks the latest boxed frame matching the final plate (else the latest boxed frame) and `square_crop_jpeg` cuts the padded square around the box to become that camera's `anpr_N` snapshot. With no boxed frame the snapshot is the centred square of the frame.
+  - Package keys: `session_id`, `weight`, `anpr_plate`, `camera_snapshots`, `total_anpr_samples`, `total_anpr_frames`, `anpr_status_counts`, `timestamp`. The last 5 frames per ANPR camera are kept as a fallback for a missing fleet snapshot. When the session completes, `_select_anpr_box_candidate` picks the latest boxed frame matching the final plate (else the latest boxed frame) and `crop_jpeg` cuts the padded 16:9 region around the box to become that camera's `anpr_N` snapshot. With no boxed frame the snapshot is the largest centred 16:9 region of the frame.
   - `reset_session()`: stops threads and clears state.
 - **`stability.py`**: `ScaleStabilityMachine` (singleton `scale_state_machine`). States `SCALE_IDLE`, `SCALE_STABILIZING`, `SCALE_STABLE_RECORDED`. `process_new_weight`, `set_network_status`, `abort_offline_session`, `_trigger_upload`, `_transmit_online_weighment`. Mints one `Idempotency-Key` per weighment; with `config.offline_queue_enabled` a failed upload is queued in the outbox, otherwise (and for a rejected entry) it calls `record_unsent_weighment()`. With `config.offline_queue_enabled`, `set_network_status(False)` no longer aborts the session and weights are still processed offline; `_trigger_upload` queues the finished package. The offline-to-online edge calls `wake_outbox_drain()`.
 - **`outbox/`**: SQLite outbox for failed uploads (`upload_outbox`, `upload_outbox_images`). `store.py`: `enqueue`, `next_row`, `remove`, `note_attempt`. `drain.py`: `drain_once` (drops a row on `is_validation_rejection`), `start_outbox_drain`, `stop_outbox_drain`, `wake_outbox_drain`. The drain loop skips a cycle while offline. Every change of the queue size is published to telemetry and to `led_controller.set_pending`. Bounded by `OUTBOX_MAX_ROWS`.
@@ -86,9 +86,9 @@ Constants: `INTER_CHAR_TIMEOUT_S=0.3`, `MAX_BUFFER_LEN=256`, `SCALE_TIMEOUT=0.05
 
 ## `src/services/image_compressor.py`
 
-`square_box(box, padding, w, h)`: the 1:1 region to cut. With a box: its longer edge plus `padding` on every side, centred on the box, kept inside the frame where it fits and otherwise extending past it. Without a usable box: the centred `min(w, h)` square.
+`crop_box(box, padding, w, h)`: the exact 16:9 region to cut. With a box: the smallest 16k × 9k region holding the box plus `padding` on every side, centred on the box, kept inside the frame where it fits and otherwise extending past it. Without a usable box: the largest centred 16:9 region of the frame.
 
-`square_crop_jpeg(bytes, box=None, padding=0, quality=85)`: crops to `square_box` (area past the frame is black) and encodes it once as an optimized JPEG, without scaling. EXIF orientation is not applied because the box is in raw pixels. Returns the input unchanged when it is empty or cannot be decoded.
+`crop_jpeg(bytes, box=None, padding=0, quality=85)`: crops to `crop_box` (area past the frame is black) and encodes it once as an optimized JPEG, without scaling. EXIF orientation is not applied because the box is in raw pixels. Returns the input unchanged when it is empty or cannot be decoded.
 
 ## `src/web/`
 

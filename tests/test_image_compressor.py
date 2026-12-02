@@ -6,7 +6,7 @@ from PIL import Image, ImageDraw
 from src.config.constants import ANPR_CAPTURE_INTERVAL, POST_STABILITY_DURATION
 from src.core.session import WeighbridgeSessionManager
 from src.core.stability import ScaleStabilityMachine, ScaleState
-from src.services.image_compressor import square_box, square_crop_jpeg
+from src.services.image_compressor import crop_box, crop_jpeg
 
 W, H = 2560, 1440
 
@@ -26,68 +26,78 @@ def _rgb(img: Image.Image, xy: tuple[int, int]) -> tuple[int, int, int]:
     return pixel[0], pixel[1], pixel[2]
 
 
-class TestSquareBox(unittest.TestCase):
+class TestCropBox(unittest.TestCase):
+    def assertSixteenByNine(self, region):
+        x1, y1, x2, y2 = region
+        self.assertEqual((x2 - x1) * 9, (y2 - y1) * 16)
+
     def test_tall_box_takes_its_height_centred(self):
-        self.assertEqual(square_box((1000, 200, 1200, 1000), 0, W, H), (700, 200, 1500, 1000))
+        region = crop_box((1000, 200, 1200, 1000), 0, W, H)
+        self.assertEqual(region, (388, 199, 1812, 1000))
+        self.assertSixteenByNine(region)
 
     def test_wide_box_takes_its_width_centred(self):
-        self.assertEqual(square_box((800, 600, 1600, 800), 0, W, H), (800, 300, 1600, 1100))
+        self.assertEqual(crop_box((800, 600, 1600, 800), 0, W, H), (800, 475, 1600, 925))
 
-    def test_padding_is_added_beyond_the_longer_side(self):
-        self.assertEqual(square_box((1000, 200, 1200, 1000), 100, W, H), (600, 100, 1600, 1100))
+    def test_padding_is_added_on_every_side_before_the_ratio(self):
+        region = crop_box((800, 600, 1600, 800), 80, W, H)
+        self.assertEqual(region, (720, 430, 1680, 970))
+        self.assertSixteenByNine(region)
 
-    def test_square_shifts_to_stay_inside_the_frame(self):
-        x1, y1, x2, y2 = square_box((0, 0, 100, 400), 0, W, H)
-        self.assertEqual((x1, y1, x2, y2), (0, 0, 400, 400))
+    def test_region_shifts_to_stay_inside_the_frame(self):
+        region = crop_box((0, 0, 100, 450), 0, W, H)
+        self.assertEqual(region, (0, 0, 800, 450))
 
-    def test_square_larger_than_frame_spills_past_it_instead_of_cutting(self):
-        x1, y1, x2, y2 = square_box((100, 100, 2500, 1300), 0, W, H)
-        self.assertEqual(x2 - x1, 2400)
-        self.assertEqual(y2 - y1, 2400)
+    def test_region_larger_than_frame_spills_past_it_instead_of_cutting(self):
+        x1, y1, x2, y2 = crop_box((100, 100, 2500, 1300), 100, W, H)
+        self.assertEqual((x2 - x1, y2 - y1), (2608, 1467))
         self.assertLessEqual(x1, 100)
         self.assertGreaterEqual(x2, 2500)
         self.assertLess(y1, 0)
-        self.assertGreater(y2, H)
+        self.assertGreaterEqual(y2, H)
 
-    def test_no_box_or_degenerate_box_gives_centred_min_side_square(self):
+    def test_no_box_or_degenerate_box_gives_largest_centred_16_9(self):
         for box in (None, (50, 10, 50, 60), (3000, 10, 3100, 50)):
             with self.subTest(box=box):
-                self.assertEqual(square_box(box, 200, W, H), (560, 0, 2000, 1440))
+                self.assertEqual(crop_box(box, 200, W, H), (0, 0, W, H))
+
+    def test_no_box_on_a_4_3_frame_is_a_centred_band(self):
+        self.assertEqual(crop_box(None, 0, 1600, 1200), (0, 150, 1600, 1050))
 
 
-class TestSquareCropJpeg(unittest.TestCase):
-    def test_crop_is_square_jpeg_of_the_boxed_region(self):
-        out = square_crop_jpeg(_split_png(), (120, 10, 180, 70))
+class TestCropJpeg(unittest.TestCase):
+    def test_crop_is_16_9_jpeg_of_the_boxed_region(self):
+        out = crop_jpeg(_split_png(), (120, 10, 180, 70))
         assert out is not None
         self.assertEqual(out[:2], b"\xff\xd8")
         img = Image.open(io.BytesIO(out))
-        self.assertEqual(img.size, (60, 60))
-        r, _g, b = _rgb(img, (30, 30))
+        self.assertEqual(img.size, (112, 63))
+        r, _g, b = _rgb(img, (60, 30))
         self.assertGreater(b, 200)  # right half of the source is blue
         self.assertLess(r, 60)
 
     def test_full_resolution_is_kept(self):
-        out = square_crop_jpeg(_split_png((W, H)), (1000, 200, 1200, 1000))
+        out = crop_jpeg(_split_png((W, H)), (1000, 200, 1200, 1000))
         assert out is not None
-        self.assertEqual(Image.open(io.BytesIO(out)).size, (800, 800))
+        self.assertEqual(Image.open(io.BytesIO(out)).size, (1424, 801))
 
-    def test_square_past_the_frame_is_filled_black(self):
-        out = square_crop_jpeg(_split_png((200, 100)), (0, 0, 200, 100))
+    def test_region_past_the_frame_is_filled_black(self):
+        out = crop_jpeg(_split_png((200, 100)), (0, 0, 200, 100))
         assert out is not None
         img = Image.open(io.BytesIO(out))
-        self.assertEqual(img.size, (200, 200))
-        self.assertLess(max(_rgb(img, (100, 10))), 30)  # above the frame
-        self.assertGreater(_rgb(img, (20, 100))[0], 200)  # frame itself, left half red
+        self.assertEqual(img.size, (208, 117))
+        self.assertLess(max(_rgb(img, (104, 2))), 30)  # above the frame
+        self.assertGreater(_rgb(img, (30, 58))[0], 200)  # frame itself, left half red
 
-    def test_no_box_gives_centre_square(self):
-        out = square_crop_jpeg(_split_png((W, H)))
+    def test_no_box_gives_largest_centred_16_9(self):
+        out = crop_jpeg(_split_png((W, H)))
         assert out is not None
-        self.assertEqual(Image.open(io.BytesIO(out)).size, (H, H))
+        self.assertEqual(Image.open(io.BytesIO(out)).size, (W, H))
 
     def test_none_empty_or_corrupt_input_returned_unchanged(self):
-        self.assertIsNone(square_crop_jpeg(None))
-        self.assertEqual(square_crop_jpeg(b""), b"")
-        self.assertEqual(square_crop_jpeg(b"not_an_image", (0, 0, 10, 10)), b"not_an_image")
+        self.assertIsNone(crop_jpeg(None))
+        self.assertEqual(crop_jpeg(b""), b"")
+        self.assertEqual(crop_jpeg(b"not_an_image", (0, 0, 10, 10)), b"not_an_image")
 
     def test_crop_uses_raw_pixel_coordinates_not_exif_orientation(self):
         img = Image.new("RGB", (400, 200), (10, 20, 30))
@@ -95,9 +105,9 @@ class TestSquareCropJpeg(unittest.TestCase):
         exif[0x0112] = 6  # displayed rotated; Argus boxes are still in the raw 400x200 space
         buf = io.BytesIO()
         img.save(buf, "JPEG", quality=95, exif=exif.tobytes())
-        out = square_crop_jpeg(buf.getvalue(), (0, 0, 400, 200))
+        out = crop_jpeg(buf.getvalue(), (0, 0, 400, 200))
         assert out is not None
-        self.assertEqual(Image.open(io.BytesIO(out)).size, (400, 400))
+        self.assertEqual(Image.open(io.BytesIO(out)).size, (400, 225))
 
 
 class TestMidStabilityAndShortPostStability(unittest.TestCase):
