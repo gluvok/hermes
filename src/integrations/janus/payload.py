@@ -9,6 +9,8 @@ from loguru import logger
 from src.config.constants import CLOUD_MAX_IMAGE_BYTES, CLOUD_MAX_IMAGES
 
 _NO_PLATE_VALUES = ("UNKNOWN_PLATE", "UNKNOWN", "NONE", "NULL", "SUCCESS")
+# An entry without photos still carries one empty `images` part.
+EMPTY_IMAGE_PART = ("images", ("truck_001.jpg", b"", "image/jpeg"))
 
 
 def normalize_plate(value: object) -> str:
@@ -19,8 +21,6 @@ def normalize_plate(value: object) -> str:
 
 def build_multipart_files(
     images: list[tuple[str, bytes]] | None,
-    image_bytes: bytes | None,
-    filename: str,
 ) -> tuple[list[tuple[str, tuple[str, bytes, str]]], bool]:
     # Inputs are already compressed by the session; send them as-is (no second lossy re-encode).
     valid_images: list[tuple[str, bytes]] = []
@@ -28,9 +28,6 @@ def build_multipart_files(
         for fname, b in images:
             if b and isinstance(b, bytes):
                 valid_images.append((fname, b))
-
-    if not valid_images and image_bytes and isinstance(image_bytes, bytes):
-        valid_images.append((filename, image_bytes))
 
     oversized = [fn for fn, b in valid_images if len(b) > CLOUD_MAX_IMAGE_BYTES]
     if oversized:
@@ -46,7 +43,7 @@ def build_multipart_files(
             ("images", (fn, b, "image/jpeg")) for fn, b in valid_images
         ]
         return files, True
-    return [("images", (filename, b"", "image/jpeg"))], False
+    return [EMPTY_IMAGE_PART], False
 
 
 def package_to_entry(session_payload: dict[str, Any]) -> tuple[str, float, list[tuple[str, bytes]]]:

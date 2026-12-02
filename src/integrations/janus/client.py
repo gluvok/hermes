@@ -18,6 +18,7 @@ from src.config.constants import (
     CLOUD_RETRY_AFTER_MAX_S,
 )
 from src.integrations.janus.payload import (
+    EMPTY_IMAGE_PART,
     build_multipart_files,
     normalize_plate,
     package_to_entry,
@@ -59,8 +60,6 @@ def _build_request(
     detected_vehicle_number: str,
     weight: float,
     images: list[tuple[str, bytes]] | None,
-    image_bytes: bytes | None,
-    filename: str,
     idempotency_key: str | None,
 ) -> tuple[dict[str, str], dict[str, str], list, bool]:
     """Returns (headers, form fields, multipart parts, has_images) for one entry."""
@@ -70,7 +69,7 @@ def _build_request(
     safe_plate = normalize_plate(detected_vehicle_number)
     if safe_plate != "NO_PLATE_DETECTED":  # no plate: omit vehicle_number so janus stores null
         data["vehicle_number"] = safe_plate
-    files, has_images = build_multipart_files(images, image_bytes, filename)
+    files, has_images = build_multipart_files(images)
     return headers, data, files, has_images
 
 
@@ -80,7 +79,6 @@ def _post_with_fallbacks(
     data: dict[str, str],
     files: list,
     has_images: bool,
-    filename: str,
 ) -> requests.Response:
     """POSTs the entry; re-posts without the plate, then without images, if janus rejects those."""
     entries_url = f"{config.base_url}/api/entries/automatic"
@@ -103,15 +101,13 @@ def _post_with_fallbacks(
         response = post(data, files)
     if response.status_code == 400 and has_images and "storage" in response.text.lower():
         logger.warning("[Janus API] Storage failed on remote server. Retrying without image payload...")
-        response = post(data, [("images", (filename, b"", "image/jpeg"))])
+        response = post(data, [EMPTY_IMAGE_PART])
     return response
 
 
 def transmit_entry_multipart(
     detected_vehicle_number: str,
     weight: float,
-    image_bytes: bytes | None = None,
-    filename: str = "truck_001.jpg",
     images: list[tuple[str, bytes]] | None = None,
     idempotency_key: str | None = None,
     on_retry: Callable[[], None] | None = None,
@@ -131,7 +127,7 @@ def transmit_entry_multipart(
     """
     safe_plate = normalize_plate(detected_vehicle_number)
     headers, data, files, has_images = _build_request(
-        detected_vehicle_number, weight, images, image_bytes, filename, idempotency_key
+        detected_vehicle_number, weight, images, idempotency_key
     )
     logger.info(f"[Janus API] Transmitting multipart entry: Vehicle='{safe_plate}', Weight={weight:.3f} kg")
 
@@ -142,7 +138,7 @@ def transmit_entry_multipart(
             retry.on_retry = on_retry
             http.mount("https://", HTTPAdapter(max_retries=retry))
             http.mount("http://", HTTPAdapter(max_retries=retry))
-            response = _post_with_fallbacks(http, headers, data, files, has_images, filename)
+            response = _post_with_fallbacks(http, headers, data, files, has_images)
             return parse_cloud_response(response, safe_plate, weight)
 
     except requests.exceptions.ReadTimeout as e:

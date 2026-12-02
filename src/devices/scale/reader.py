@@ -228,8 +228,6 @@ def get_uart_reader() -> ScaleUARTReader:
 
 __all__ = [
     "ScaleUARTReader",
-    "get_current_baudrate",
-    "get_current_serial_port",
     "get_uart_reader",
     "handle_scale_char",
     "handle_scale_char_processed",

@@ -16,7 +16,7 @@ from src.config.manager import _base_url
 from src.core.telemetry import get_error_counts, get_system_events, reset_telemetry
 from src.integrations.janus import post_to_cloud, transmit_entry_multipart
 from src.integrations.janus.client import _RETRY
-from src.integrations.janus.payload import build_multipart_files
+from src.integrations.janus.payload import EMPTY_IMAGE_PART, build_multipart_files
 
 
 class TestCloudPost(unittest.TestCase):
@@ -363,13 +363,13 @@ class TestCloudPost(unittest.TestCase):
     def test_build_multipart_files_drops_images_over_the_per_photo_limit(self):
         images = [("a.jpg", b"x" * CLOUD_MAX_IMAGE_BYTES), ("b.jpg", b"x" * (CLOUD_MAX_IMAGE_BYTES + 1)), ("c.jpg", b"x")]
 
-        files, has_images = build_multipart_files(images, None, "f.jpg")
+        files, has_images = build_multipart_files(images)
         self.assertTrue(has_images)
         self.assertEqual([part[1][0] for part in files], ["a.jpg", "c.jpg"])
 
-        files, has_images = build_multipart_files([("big.jpg", b"x" * (CLOUD_MAX_IMAGE_BYTES + 1))], None, "f.jpg")
+        files, has_images = build_multipart_files([("big.jpg", b"x" * (CLOUD_MAX_IMAGE_BYTES + 1))])
         self.assertFalse(has_images)  # nothing fits: the empty-part fallback still creates the entry
-        self.assertEqual(files, [("images", ("f.jpg", b"", "image/jpeg"))])
+        self.assertEqual(files, [EMPTY_IMAGE_PART])
 
     def test_build_multipart_files_passes_bytes_through_untouched(self):
         # Snapshots are already compressed by the session; re-encoding is lossy and wastes Pi CPU.
@@ -377,13 +377,9 @@ class TestCloudPost(unittest.TestCase):
         Image.effect_noise((64, 64), 64).convert("RGB").save(buf, "JPEG", quality=95)
         jpeg = buf.getvalue()
 
-        files, has_images = build_multipart_files([("a.jpg", jpeg)], None, "f.jpg")
+        files, has_images = build_multipart_files([("a.jpg", jpeg)])
         self.assertTrue(has_images)
         self.assertEqual(files, [("images", ("a.jpg", jpeg, "image/jpeg"))])
-
-        files, has_images = build_multipart_files(None, jpeg, "f.jpg")
-        self.assertTrue(has_images)
-        self.assertEqual(files, [("images", ("f.jpg", jpeg, "image/jpeg"))])
 
 
 if __name__ == "__main__":

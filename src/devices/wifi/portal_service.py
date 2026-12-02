@@ -50,4 +50,4 @@ class PortalService:
 
 portal_service = PortalService()
 
-__all__ = ["PortalService", "portal_service"]
+__all__ = ["portal_service"]

@@ -188,7 +188,7 @@ function updateTelemetryUI(data) {
   `).join("");
 }
 
-async function fetchStatus(manual = false) {
+async function fetchStatus() {
   try {
     const res = await fetch("/api/status", { headers: getAuthHeaders() });
     if (!res.ok) return;

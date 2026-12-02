@@ -13,7 +13,7 @@ _hotspot_active = False
 C_SSID, C_CON = constants.DEFAULT_HOTSPOT_SSID, constants.HOTSPOT_CON_NAME
 C_PASS = required("HERMES_HOTSPOT_PASS")
 
-def is_hotspot_active(con_name: str = C_CON) -> bool:
+def is_hotspot_active() -> bool:
     sim = runner.SIMULATION_STATE
     return bool(sim.get("hotspot_active", _hotspot_active)) if not runner.is_nmcli_available() or sim["enabled"] else _hotspot_active
 

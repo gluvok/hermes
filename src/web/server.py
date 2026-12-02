@@ -98,5 +98,4 @@ __all__ = [
     "FallbackWebServer",
     "start_web_server",
     "stop_web_server",
-    "web_server",
 ]

@@ -1,5 +1,4 @@
 let activeTab = "overview";
-let liveErrorCounts = {};
 let adminAuth = sessionStorage.getItem("hermes_admin") || "";
 
 const ANPR_ERROR_CODES_DB = [
