@@ -4,7 +4,7 @@ from typing import Any
 
 from flask import Blueprint, jsonify, redirect, render_template, request
 
-from src.devices.wifi import is_wifi_connected, scan_networks
+from src.devices.wifi import is_wifi_connected
 
 views_bp = Blueprint("views", __name__)
 
@@ -18,7 +18,7 @@ def auto_redirect_config_domain() -> Any:
 
 PAGE_ROUTES = (
     "/", "/index", "/scale", "/anpr", "/cloud",
-    "/wifi", "/telemetry", "/errors", "/config", "/admin",
+    "/wifi", "/telemetry", "/config", "/admin",
 )
 
 for route in PAGE_ROUTES:
@@ -32,11 +32,6 @@ for route in PAGE_ROUTES:
 @views_bp.route("/wifi_portal")
 def wifi_portal() -> str:
     return render_template("wifi.html")
-
-
-@views_bp.route("/networks")
-def root_networks() -> Any:
-    return jsonify({"success": True, "networks": scan_networks()}), 200
 
 
 @views_bp.route("/hotspot-detect.html")

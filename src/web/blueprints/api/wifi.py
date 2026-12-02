@@ -13,7 +13,6 @@ from src.web.blueprints.api.blueprint import api_bp
 
 
 @api_bp.route("/networks", methods=["GET"])
-@api_bp.route("/wifi/scan", methods=["GET"])
 def get_scanned_networks():
     """Returns scanned Wi-Fi access points via nmcli."""
     from src.devices.wifi import scan_networks

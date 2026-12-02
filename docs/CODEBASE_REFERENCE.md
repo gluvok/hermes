@@ -100,7 +100,7 @@ Files: `app.py` (`create_app`, security headers, error handlers), `server.py` (`
 | :--- | :--- | :--- |
 | `GET /status` | Optional | Health for anyone; full detail with admin credentials |
 | `GET /config`, `POST /config` | Admin secret | Read, or validate and save runtime settings; restarts UART if port or baud changed. Fields in `IMMUTABLE_FIELDS` are rejected. |
-| `GET /networks`, `GET /wifi/scan` | No | Scan nearby networks |
+| `GET /networks` | No | Scan nearby networks |
 | `GET /wifi/saved` | Admin secret | Saved SSIDs |
 | `DELETE /wifi/saved/<ssid>` | Admin secret | Remove a saved network |
 | `POST /wifi` | Admin secret | Save and connect `{ssid, password}` |
@@ -110,7 +110,7 @@ Files: `app.py` (`create_app`, security headers, error handlers), `server.py` (`
 
 ### Pages and probes (`views.py`)
 
-`/`, `/index`, `/scale`, `/anpr`, `/cloud`, `/wifi`, `/telemetry`, `/errors`, `/config`, `/admin` all serve `index.html`. `/wifi_portal`, `/networks`, the OS probe URLs (`/generate_204`, `/hotspot-detect.html`, `/canonical.html`, `/ncsi.txt`, `/connecttest.txt`) and `/.well-known/captive-portal` support the captive portal.
+`/`, `/index`, `/scale`, `/anpr`, `/cloud`, `/wifi`, `/telemetry`, `/config`, `/admin` all serve `index.html`. `/wifi_portal`, the OS probe URLs (`/generate_204`, `/hotspot-detect.html`, `/canonical.html`, `/ncsi.txt`, `/connecttest.txt`) and `/.well-known/captive-portal` support the captive portal.
 
 ### Auth (`auth.py`)
 

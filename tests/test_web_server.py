@@ -99,7 +99,7 @@ class TestFlaskDiagnosticsApp(unittest.TestCase):
         self.assertGreater(len(res_lucide.get_data()), 1000)
 
     def test_subsystem_page_routes(self):
-        for route in ("/scale", "/anpr", "/cloud", "/wifi", "/telemetry", "/errors", "/config", "/admin"):
+        for route in ("/scale", "/anpr", "/cloud", "/wifi", "/telemetry", "/config", "/admin"):
             res = self.client.get(route)
             self.assertEqual(res.status_code, 200)
             self.assertIn("text/html", res.content_type)
@@ -407,15 +407,15 @@ class TestFlaskDiagnosticsApp(unittest.TestCase):
         server.stop()
         self.assertFalse(server._is_running)
 
-    def test_networks_and_scan_endpoints(self):
-        res1 = self.client.get("/networks")
-        self.assertEqual(res1.status_code, 200)
-        self.assertTrue(res1.get_json()["success"])
-        self.assertIsInstance(res1.get_json()["networks"], list)
+    def test_networks_endpoint(self):
+        res = self.client.get("/api/networks")
+        self.assertEqual(res.status_code, 200)
+        self.assertTrue(res.get_json()["success"])
+        self.assertIsInstance(res.get_json()["networks"], list)
 
-        res2 = self.client.get("/api/wifi/scan")
-        self.assertEqual(res2.status_code, 200)
-        self.assertTrue(res2.get_json()["success"])
+    def test_removed_duplicate_routes_are_gone(self):
+        for route in ("/networks", "/api/wifi/scan", "/errors"):
+            self.assertEqual(self.client.get(route).status_code, 404, route)
 
     def test_captive_portal_probes(self):
         with patch("src.web.blueprints.views.is_wifi_connected", return_value=False):
