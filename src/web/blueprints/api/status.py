@@ -77,7 +77,6 @@ def status():
             "online": argus_online,
         },
         "cloud": {
-            "configured": bool(config.device_key),
             "unsent_weighments": get_unsent_weighment_count(),
             "outbox_pending": get_outbox_pending(),
             "auth_failing": get_cloud_auth_failures() >= CLOUD_AUTH_ALERT_THRESHOLD,
@@ -87,7 +86,7 @@ def status():
             "hotspot_active": is_hotspot_active(),
         },
     }
-    # Anonymous viewers get health only; config and event text need superadmin credentials (#31).
+    # Anonymous viewers get health only; config and event text need the superadmin secret (#31).
     if is_admin_request():
         body.update(
             wifi={**body["wifi"], "ssid": config.wifi_ssid},

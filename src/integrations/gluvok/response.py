@@ -55,7 +55,7 @@ def parse_cloud_response(
     return False, None, err_msg, False
 
 
-# 401/403: a device-key problem a fixed key clears. 404: wrong GLUVOK_BASE_URL or the route is not deployed yet.
+# 401/403: a device-key problem a fixed key clears. 404: wrong BASE_URL or the route is not deployed yet.
 # 408/429: the server's own back-pressure. None of these may delete a weighment.
 _RETRYABLE_4XX = ("HTTP 401", "HTTP 403", "HTTP 404", "HTTP 408", "HTTP 429")
 

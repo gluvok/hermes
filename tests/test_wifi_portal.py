@@ -80,7 +80,7 @@ class TestPortalConnectAuth(unittest.TestCase):
 
     @staticmethod
     def _creds(**extra: str) -> bytes:
-        return json.dumps({"ssid": "Office", "password": "pw", "userid": "superadmin", "admin_password": "test-admin-pass", **extra}).encode()
+        return json.dumps({"ssid": "Office", "password": "pw", "admin_password": "test-admin-pass", **extra}).encode()
 
     @patch("src.devices.wifi.portal_handlers.connect_to_wifi")
     def test_connect_without_credentials_is_401(self, mock_connect: MagicMock) -> None:

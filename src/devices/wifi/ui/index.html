@@ -106,10 +106,6 @@
           </div>
         </div>
         <div class="form-group">
-          <label for="userid">Admin User ID</label>
-          <input type="text" id="userid" placeholder="Admin user" required autocomplete="username" />
-        </div>
-        <div class="form-group">
           <label for="admin_password">Admin Password</label>
           <input type="password" id="admin_password" placeholder="••••••••" required autocomplete="current-password" />
         </div>
@@ -204,7 +200,6 @@
           headers: {'Content-Type': 'application/json'},
           body: JSON.stringify({
             ssid: ssid, password: passphrase, passphrase: passphrase,
-            userid: document.getElementById('userid').value.trim(),
             admin_password: document.getElementById('admin_password').value
           })
         });

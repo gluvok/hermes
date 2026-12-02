@@ -93,13 +93,9 @@
         </svg>
       </div>
       <h3 class="modal-title">Wi-Fi Administration</h3>
-      <p class="modal-sub">Sign in with superadmin credentials to configure facility network</p>
+      <p class="modal-sub">Enter the superadmin password to configure facility network</p>
 
       <form onsubmit="handleLogin(event)">
-        <div class="form-group">
-          <label for="admin-user">User ID</label>
-          <input type="text" id="admin-user" placeholder="superadmin" autocomplete="username" required value="superadmin" />
-        </div>
         <div class="form-group">
           <label for="admin-pass">Password</label>
           <div class="input-wrap">
@@ -110,7 +106,7 @@
         <div id="login-error" class="alert-box error" style="margin-bottom:14px;margin-top:0"></div>
         <button type="submit" id="login-btn" class="btn-primary" style="width:100%">Sign In</button>
       </form>
-      <div class="modal-footer">NetworkManager (nmcli) engine • Superadmin credentials required</div>
+      <div class="modal-footer">NetworkManager (nmcli) engine • Superadmin password required</div>
     </div>
   </div>
 
@@ -230,7 +226,6 @@
 
     async function handleLogin(e) {
       e.preventDefault();
-      const user = document.getElementById('admin-user').value.trim();
       const pwd = document.getElementById('admin-pass').value;
       const err = document.getElementById('login-error');
       const btn = document.getElementById('login-btn');
@@ -238,9 +233,9 @@
       btn.textContent = 'Authenticating...';
       err.classList.add('hidden');
       try {
-        // No login endpoint: the credentials are checked on every request. Verify them on a protected one.
-        const candidate = btoa(unescape(encodeURIComponent(user + ':' + pwd)));
-        const res = await fetch('/api/wifi/saved', {headers: {'Authorization': 'Basic ' + candidate}});
+        // No login endpoint: the secret is checked on every request. Verify them on a protected one.
+        const candidate = encodeURIComponent(pwd);  // header values must be Latin-1; the server decodes it
+        const res = await fetch('/api/wifi/saved', {headers: {'X-Admin-Secret': candidate}});
         const data = res.ok ? {} : await res.json().catch(() => ({}));
         if (res.ok) {
           adminAuth = candidate;
@@ -319,7 +314,7 @@
 
     async function loadStatus() {
       try {
-        const res = await fetch('/api/status', adminAuth ? {headers: {'Authorization': 'Basic ' + adminAuth}} : {});
+        const res = await fetch('/api/status', adminAuth ? {headers: {'X-Admin-Secret': adminAuth}} : {});
         const data = await res.json();
         const pill = document.getElementById('status-pill');
         if (data.connected) {
@@ -366,7 +361,7 @@
         const timeout = setTimeout(() => ctrl.abort(), 65000);
         const res = await fetch('/api/wifi', {
           method: 'POST',
-          headers: {'Content-Type': 'application/json', 'Authorization': 'Basic ' + adminAuth},
+          headers: {'Content-Type': 'application/json', 'X-Admin-Secret': adminAuth},
           body: JSON.stringify({ssid, password}),
           signal: ctrl.signal
         });
@@ -398,7 +393,7 @@
       try {
         const res = await fetch('/api/wifi/clear', {
           method: 'POST',
-          headers: {'Authorization': 'Basic ' + adminAuth}
+          headers: {'X-Admin-Secret': adminAuth}
         });
         if (res.status === 401) {
           lockAdmin();

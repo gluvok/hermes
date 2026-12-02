@@ -6,7 +6,7 @@ The diagnostics console on port 8080 (Flask).
 | :--- | :--- |
 | `app.py` | App factory, security headers, error handlers |
 | `server.py` | Runs the app on a background thread |
-| `auth.py` | Per-request superadmin check (HTTP Basic, no login or session), the per-IP attempt limit, and the startup check for required secrets |
+| `auth.py` | Per-request superadmin password check (`X-Admin-Secret` header, no user name, login or session) and the per-IP attempt limit |
 | `validation.py` | Checks for values posted to the config and Wi-Fi routes |
 | `blueprints/api/` | JSON routes, one file per resource: `status.py`, `settings.py` (`/api/config`), `wifi.py`. `blueprint.py` holds the shared `api_bp` |
 | `blueprints/views.py` | The two HTML pages |

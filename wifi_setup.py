@@ -6,8 +6,7 @@ import signal
 import sys
 import time
 
-from decouple import config as env
-
+from src.config.env import required
 from src.devices.wifi import (
     DEFAULT_HOTSPOT_SSID,
     connect_to_wifi,
@@ -46,7 +45,7 @@ def main() -> None:
 
     signal.signal(signal.SIGINT, _shutdown)
     signal.signal(signal.SIGTERM, _shutdown)
-    ssid, pwd = args.ssid or DEFAULT_HOTSPOT_SSID, args.password or env("HERMES_HOTSPOT_PASS", default="")
+    ssid, pwd = args.ssid or DEFAULT_HOTSPOT_SSID, args.password or required("HERMES_HOTSPOT_PASS")
 
     if args.hotspot or not is_network_connected():
         print(f"[WiFi Setup] Initiating emergency hotspot '{ssid}'...")

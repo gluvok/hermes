@@ -11,6 +11,7 @@ from typing import Any
 import requests
 
 from src.config import config
+from src.config.constants import ANPR_SERVER_TIMEOUT
 from src.integrations.anpr.parsing import parse_anpr_response
 
 logger = logging.getLogger(__name__)
@@ -35,7 +36,7 @@ type AnprBoxCallback = Callable[
 def send_frame_to_anpr_server(
     image_bytes: bytes | None,
     server_url: str | None = None,
-    timeout: float = config.anpr_server_timeout,
+    timeout: float = ANPR_SERVER_TIMEOUT,
     session: requests.Session | None = None,
     meta_out: dict[str, Any] | None = None,
 ) -> tuple[str | None, str]:

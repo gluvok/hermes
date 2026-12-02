@@ -51,7 +51,7 @@ jobs:
           CHECK_DIR=$(mktemp -d)
           cp compiled_dist/src.*.so "$CHECK_DIR/"
           cd "$CHECK_DIR"
-          SUPERADMIN_PASS=ci HERMES_HOTSPOT_PASS=ci-check-pass "$GITHUB_WORKSPACE/.venv/bin/python" -W error::RuntimeWarning -c "import sys, src, src.web.app, src.core.session, src.devices.camera; assert hasattr(src, '__compiled__'), 'not the Nuitka module'; assert not sys._is_gil_enabled(), 'GIL re-enabled'; print('compiled src OK, GIL disabled')"
+          DEVICE_KEY=ci BASE_URL=https://ci.invalid SUPERADMIN_PASS=ci HERMES_HOTSPOT_PASS=ci-check-pass "$GITHUB_WORKSPACE/.venv/bin/python" -W error::RuntimeWarning -c "import sys, src, src.web.app, src.core.session, src.devices.camera; assert hasattr(src, '__compiled__'), 'not the Nuitka module'; assert not sys._is_gil_enabled(), 'GIL re-enabled'; print('compiled src OK, GIL disabled')"
 
       - name: Deploy to release Branch
         run: |

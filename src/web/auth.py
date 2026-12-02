@@ -6,12 +6,13 @@ import threading
 import time
 from collections.abc import Callable
 from typing import Any
+from urllib.parse import unquote
 
-from decouple import config as env
 from flask import jsonify, request
 
-SUPERADMIN_USER = env("SUPERADMIN_USER", default="superadmin")
-SUPERADMIN_PASS = env("SUPERADMIN_PASS", default="")
+from src.config.env import required
+
+SUPERADMIN_PASS = required("SUPERADMIN_PASS")
 RATE_LIMIT_WINDOW_SECONDS = 60.0
 MAX_FAILED_LOGIN_ATTEMPTS = 5
 
@@ -41,50 +42,42 @@ def record_failed_login(key: str = "") -> None:
         _failed_login_attempts.setdefault(key, []).append(time.time())
 
 
-def require_runtime_secrets() -> None:
-    """Refuse to start without the secrets that used to have committed defaults (#33)."""
-    missing = [n for n in ("SUPERADMIN_PASS", "HERMES_HOTSPOT_PASS") if not env(n, default="")]
-    if missing:
-        raise SystemExit(f"Missing required environment: {', '.join(missing)} (see data/hermes.env)")
-
-
-def verify_credentials(userid: str, password: str) -> bool:
-    """Constant-time verification of superadmin credentials."""
-    if not SUPERADMIN_PASS:
-        return False
+def verify_password(password: str) -> bool:
+    """Constant-time check of the superadmin password."""
     # bytes: compare_digest rejects non-ASCII str
-    user_ok = secrets.compare_digest(userid.strip().encode(), SUPERADMIN_USER.encode())
-    pass_ok = secrets.compare_digest(password.encode(), SUPERADMIN_PASS.encode())
-    return user_ok and pass_ok
+    return secrets.compare_digest(password.encode(), SUPERADMIN_PASS.encode())
+
+
+ADMIN_SECRET_HEADER = "X-Admin-Secret"
 
 
 def is_admin_request() -> bool:
-    """True when the request carries valid superadmin HTTP Basic credentials.
+    """True when the request carries the superadmin secret in X-Admin-Secret (URL-encoded).
 
-    There is no login or session: every protected request is checked. A wrong attempt counts
-    towards the per-IP rate limit; a request without credentials does not.
+    There is no user name, login or session: every protected request is checked. A wrong secret
+    counts towards the per-IP rate limit; a request without one does not.
     """
-    auth = request.authorization
-    if auth is None:
+    raw = request.headers.get(ADMIN_SECRET_HEADER)
+    if raw is None:
         return False
     client_ip = request.remote_addr or "unknown"
     if is_rate_limited(client_ip):
         return False
-    if auth.type == "basic" and verify_credentials(auth.username or "", auth.password or ""):
+    if verify_password(unquote(raw)):  # URL-encoded: header values must be Latin-1, the secret may not be
         return True
     record_failed_login(client_ip)
     return False
 
 
 def admin_required(func: Callable[..., Any]) -> Callable[..., Any]:
-    """Decorator ensuring the request carries valid superadmin credentials."""
+    """Decorator ensuring the request carries the superadmin secret."""
     @functools.wraps(func)
     def wrapper(*args: Any, **kwargs: Any) -> Any:
         if is_rate_limited(request.remote_addr or "unknown"):
             return jsonify({"success": False, "error": "Too many failed attempts. Please wait 60 seconds."}), 429
         if is_admin_request():
             return func(*args, **kwargs)
-        return jsonify({"success": False, "error": "Unauthorized. Superadmin credentials required."}), 401
+        return jsonify({"success": False, "error": "Unauthorized. Superadmin password required."}), 401
 
     return wrapper
 

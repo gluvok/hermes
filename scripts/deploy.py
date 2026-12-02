@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import argparse
-import math
 import os
 import re
 import subprocess
@@ -13,8 +12,8 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 EXCLUDES = ["--exclude=.venv", "--exclude=dist", "--exclude=__pycache__", "--exclude=.git", "--exclude=tests", "--exclude=docs", "--exclude=data", "--exclude=.env"]
 
 
-REQUIRED_SECRETS = ("DEVICE_KEY", "SUPERADMIN_PASS", "HERMES_HOTSPOT_PASS")
-OPTIONAL_ENV_VARS = ("GLUVOK_BASE_URL", "ANPR_SERVER_TIMEOUT", "HERMES_OFFLINE_QUEUE")  # forwarded only when set locally
+REQUIRED_SECRETS = ("DEVICE_KEY", "BASE_URL", "SUPERADMIN_PASS", "HERMES_HOTSPOT_PASS")  # Hermes refuses to start without these
+OPTIONAL_ENV_VARS = ("HERMES_OFFLINE_QUEUE",)  # forwarded only when set locally
 SERVICE_USER = "hermes"
 SERVICE_GROUPS = ("dialout", "gpio", "netdev")  # UART, /dev/gpiochip*, NetworkManager polkit
 SUDOERS_PATH = "/etc/sudoers.d/hermes"
@@ -38,14 +37,6 @@ def secrets_env_text() -> str:
     for n, v in env.items():
         if any(c in v for c in "\r\n\0"):  # a newline would inject extra EnvironmentFile lines
             print(f"[Deploy] {n} must not contain newlines.", file=sys.stderr)
-            sys.exit(1)
-    if "ANPR_SERVER_TIMEOUT" in env:
-        try:
-            ok = 0 < float(env["ANPR_SERVER_TIMEOUT"]) < math.inf  # also rejects nan
-        except ValueError:
-            ok = False
-        if not ok:
-            print("[Deploy] ANPR_SERVER_TIMEOUT must be a positive number of seconds.", file=sys.stderr)
             sys.exit(1)
     return "".join(f'{n}="{esc(v)}"\n' for n, v in env.items())
 

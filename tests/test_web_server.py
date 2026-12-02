@@ -4,6 +4,7 @@ import base64
 import json
 import unittest
 from unittest.mock import patch
+from urllib.parse import quote
 
 from src.config import config
 from src.core.telemetry import reset_telemetry
@@ -26,9 +27,8 @@ class TestFlaskDiagnosticsApp(unittest.TestCase):
         self.app = create_app({"TESTING": True})
         self.client = self.app.test_client()
 
-        # Protected routes take the superadmin credentials on every request (HTTP Basic); there is no login.
-        basic = base64.b64encode(f"superadmin:{auth.SUPERADMIN_PASS}".encode()).decode()
-        self.admin = {"Authorization": f"Basic {basic}"}
+        # Protected routes take the superadmin secret on every request; there is no user name or login.
+        self.admin = {"X-Admin-Secret": quote(auth.SUPERADMIN_PASS)}
 
     def tearDown(self):
         from src.devices.scale import get_uart_reader
@@ -64,7 +64,7 @@ class TestFlaskDiagnosticsApp(unittest.TestCase):
         self.assertIn('id="ov-sb-badge"', html)
         self.assertIn('id="anpr-live-status-pill"', html)
         self.assertIn('id="admin-login-overlay"', html)
-        self.assertIn('id="admin-login-userid"', html)
+        self.assertNotIn('id="admin-login-userid"', html)
         self.assertIn('id="admin-login-password"', html)
         self.assertIn("handleAdminLogin", html)
         self.assertNotIn('id="wifi-login-overlay"', html)
@@ -98,7 +98,7 @@ class TestFlaskDiagnosticsApp(unittest.TestCase):
         self.assertIn("scale", data)
         self.assertIn("argus", data)
         self.assertIn("cloud", data)
-        self.assertIn("configured", data["cloud"])
+        self.assertNotIn("configured", data["cloud"])
         self.assertNotIn("device_id", data["cloud"])
         self.assertNotIn("device_key", data["cloud"])
         self.assertNotIn("cameras", data)
@@ -112,7 +112,7 @@ class TestFlaskDiagnosticsApp(unittest.TestCase):
         self.assertNotIn("ssid", body["wifi"])
         self.assertIn("connected", body["wifi"])
         self.assertIn("hotspot_active", body["wifi"])
-        self.assertIn("configured", body["cloud"])
+        self.assertIn("auth_failing", body["cloud"])
 
     def test_api_status_anonymous_reports_unsent_weighments(self):
         from src.core.telemetry import record_unsent_weighment
@@ -135,24 +135,26 @@ class TestFlaskDiagnosticsApp(unittest.TestCase):
         self.assertEqual(self.client.post("/api/logout").status_code, 404)
 
     def test_wrong_password_is_rejected(self):
-        basic = base64.b64encode(b"superadmin:not-the-password").decode()
-        res = self.client.get("/api/config", headers={"Authorization": f"Basic {basic}"})
+        res = self.client.get("/api/config", headers={"X-Admin-Secret": "not-the-password"})
         self.assertEqual(res.status_code, 401)
 
     def test_non_ascii_credentials_are_rejected_not_a_500(self):
-        basic = base64.b64encode("süperadmin:pässwort".encode()).decode()
-        res = self.client.get("/api/config", headers={"Authorization": f"Basic {basic}"})
+        res = self.client.get("/api/config", headers={"X-Admin-Secret": quote("pässwort")})
         self.assertEqual(res.status_code, 401)
 
     def test_non_ascii_password_can_sign_in(self):
         with patch.object(auth, "SUPERADMIN_PASS", "pässwort-123"):
-            basic = base64.b64encode("superadmin:pässwort-123".encode()).decode()
-            res = self.client.get("/api/config", headers={"Authorization": f"Basic {basic}"})
+            res = self.client.get("/api/config", headers={"X-Admin-Secret": quote("pässwort-123")})
         self.assertEqual(res.status_code, 200)
 
     def test_post_api_config_rejects_unvalidated_single_camera_url(self):
         res = self.client.post("/api/config", json={"anpr_camera_url": "file:///etc/passwd"}, headers=self.admin)
         self.assertEqual(res.status_code, 400)
+
+    def test_basic_auth_is_not_accepted(self):
+        basic = base64.b64encode(f"superadmin:{auth.SUPERADMIN_PASS}".encode()).decode()
+        res = self.client.get("/api/config", headers={"Authorization": f"Basic {basic}"})
+        self.assertEqual(res.status_code, 401)
 
     def test_get_saved_wifi_requires_auth(self):
         self.assertEqual(self.client.get("/api/wifi/saved").status_code, 401)

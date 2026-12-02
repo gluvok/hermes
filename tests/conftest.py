@@ -12,7 +12,9 @@ import pytest
 decouple.config.config = decouple.Config(decouple.RepositoryEmpty())
 os.environ.setdefault("SUPERADMIN_PASS", "test-admin-pass")
 os.environ.setdefault("HERMES_HOTSPOT_PASS", "test-hotspot-pass")
-os.environ.pop("DEVICE_KEY", None)
+os.environ["DEVICE_KEY"] = "test-device-key"
+os.environ["BASE_URL"] = "https://cloud.test"
+os.environ.pop("HERMES_OFFLINE_QUEUE", None)
 
 from src.core.outbox import stop_outbox_drain
 from src.core.session import session_manager

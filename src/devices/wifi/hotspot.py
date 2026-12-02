@@ -3,8 +3,7 @@ from __future__ import annotations
 
 import logging
 
-from decouple import config as env
-
+from src.config.env import required
 from src.devices.wifi import constants, runner
 from src.devices.wifi.activity import suspend_watchdog
 from src.devices.wifi.ip import get_hotspot_ip
@@ -13,7 +12,7 @@ from src.devices.wifi.portal_capport import setup_nm_capport_config
 logger = logging.getLogger(__name__)
 _hotspot_active = False
 C_SSID, C_CON = constants.DEFAULT_HOTSPOT_SSID, constants.HOTSPOT_CON_NAME
-C_PASS = env("HERMES_HOTSPOT_PASS", default="")
+C_PASS = required("HERMES_HOTSPOT_PASS")
 
 def is_hotspot_active(con_name: str = C_CON) -> bool:
     sim = runner.SIMULATION_STATE

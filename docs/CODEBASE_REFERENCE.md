@@ -20,7 +20,7 @@ tests/                  pytest suite
 
 ## Entry point: `main.py`
 
-- `setup()`: `require_runtime_secrets()`, LED startup test, start UART reader, web server (`:8080`) and Wi-Fi watchdog, `init_db()`, log config and camera fleet.
+- `setup()`: LED startup test, start UART reader, web server (`:8080`) and Wi-Fi watchdog, `init_db()`, log config and camera fleet.
 - `loop()`: every 1 s calls `_supervise_threads()` (restarts a dead UART reader or watchdog), then `session_manager.check_session_progress()` and uploads a finished package.
 - `SIGINT`/`SIGTERM`: cleanup LED, UART, web server, watchdog, hotspot, session.
 
@@ -34,7 +34,7 @@ tests/                  pytest suite
 | `runtime.py` | `RuntimeConfig`: locked in-memory view of overrides, `update_system`, `update_wifi`, `clear_wifi` |
 | `manager.py` | `ConfigManager` (the `config` singleton): `device_key` from `DEVICE_KEY` (environment or `.env`, via python-decouple); runtime values from `RuntimeConfig`, else `client_config` |
 
-Constants: `INTER_CHAR_TIMEOUT_S=0.3`, `MAX_BUFFER_LEN=256`, `SCALE_TIMEOUT=0.05`, `ANPR_CAPTURE_INTERVAL=1.0`, `POST_STABILITY_DURATION=5.0`, `CAMERA_TIMEOUT=3.0`, `ANPR_WORKERS=2`, `MAX_PARALLEL_CAMERA_WORKERS=4`, `CLOUD_POST_TIMEOUT=20.0`, `LED_CLOUD_SUCCESS_DURATION=10.0`.
+Constants: `INTER_CHAR_TIMEOUT_S=0.3`, `MAX_BUFFER_LEN=256`, `SCALE_TIMEOUT=0.05`, `ANPR_CAPTURE_INTERVAL=1.0`, `POST_STABILITY_DURATION=5.0`, `CAMERA_TIMEOUT=3.0`, `ANPR_WORKERS=2`, `ANPR_SERVER_TIMEOUT=30.0`, `MAX_PARALLEL_CAMERA_WORKERS=4`, `CLOUD_POST_TIMEOUT=20.0`, `LED_CLOUD_SUCCESS_DURATION=10.0`.
 
 ## `src/core/`
 
@@ -99,14 +99,14 @@ Files: `app.py` (`create_app`, security headers, error handlers), `server.py` (`
 | Method and path | Auth | Purpose |
 | :--- | :--- | :--- |
 | `GET /status` | Optional | Health for anyone; full detail with admin credentials |
-| `GET /config`, `POST /config` | Admin (Basic) | Read, or validate and save runtime settings; restarts UART if port or baud changed. Fields in `IMMUTABLE_FIELDS` are rejected. |
+| `GET /config`, `POST /config` | Admin secret | Read, or validate and save runtime settings; restarts UART if port or baud changed. Fields in `IMMUTABLE_FIELDS` are rejected. |
 | `GET /networks`, `GET /wifi/scan` | No | Scan nearby networks |
-| `GET /wifi/saved` | Admin (Basic) | Saved SSIDs |
-| `DELETE /wifi/saved/<ssid>` | Admin (Basic) | Remove a saved network |
-| `POST /wifi` | Admin (Basic) | Save and connect `{ssid, password}` |
-| `POST /wifi/clear` | Admin (Basic) | Clear saved credentials and vault |
+| `GET /wifi/saved` | Admin secret | Saved SSIDs |
+| `DELETE /wifi/saved/<ssid>` | Admin secret | Remove a saved network |
+| `POST /wifi` | Admin secret | Save and connect `{ssid, password}` |
+| `POST /wifi/clear` | Admin secret | Clear saved credentials and vault |
 
-`GET /api/status` fields: `status`, `scale{state,current_weight}`, `argus{online}` (cached 5 s), `cloud{configured,unsent_weighments,outbox_pending,auth_failing}`, `wifi{connected,hotspot_active}`. With admin credentials it adds `wifi.ssid`, `config`, `latest_weighment`, `error_counts`, `events`.
+`GET /api/status` fields: `status`, `scale{state,current_weight}`, `argus{online}` (cached 5 s), `cloud{unsent_weighments,outbox_pending,auth_failing}`, `wifi{connected,hotspot_active}`. With admin credentials it adds `wifi.ssid`, `config`, `latest_weighment`, `error_counts`, `events`.
 
 ### Pages and probes (`views.py`)
 
@@ -114,7 +114,7 @@ Files: `app.py` (`create_app`, security headers, error handlers), `server.py` (`
 
 ### Auth (`auth.py`)
 
-`create_session_token`, `validate_session_token` (2 h sliding), `revoke_session_token`, `is_rate_limited`/`record_failed_login` (per key, 5 per 60 s), `verify_credentials` (constant time), `require_runtime_secrets`, `auth_required`.
+`is_rate_limited`/`record_failed_login` (per key, 5 per 60 s), `verify_password` (constant time), `is_admin_request`, `admin_required`.
 
 ### Validation (`validation.py`)
 

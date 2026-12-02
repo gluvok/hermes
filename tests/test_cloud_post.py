@@ -12,7 +12,7 @@ from PIL import Image
 
 from src.config import ConfigManager, config
 from src.config.constants import CLOUD_MAX_IMAGE_BYTES
-from src.config.manager import _gluvok_base_url
+from src.config.manager import _base_url
 from src.core.telemetry import get_error_counts, get_system_events, reset_telemetry
 from src.integrations.gluvok import post_to_cloud, transmit_entry_multipart
 from src.integrations.gluvok.client import _RETRY
@@ -46,7 +46,7 @@ class TestCloudPost(unittest.TestCase):
         call_kwargs = mock_post.call_args.kwargs
 
         # 1. Verify janus ingest URL, x-api-key header and a UUIDv7 Idempotency-Key; no Basic auth
-        self.assertEqual(mock_post.call_args.args[0], f"{config.gluvok_base_url}/api/entries/automatic")
+        self.assertEqual(mock_post.call_args.args[0], f"{config.base_url}/api/entries/automatic")
         headers = call_kwargs["headers"]
         self.assertEqual(headers["x-api-key"], str(config.device_key))
         self.assertEqual(uuid.UUID(headers["Idempotency-Key"]).version, 7)
@@ -78,16 +78,6 @@ class TestCloudPost(unittest.TestCase):
         post_to_cloud({"weight": 100.0, "anpr_plate": "NO_PLATE_DETECTED", "camera_snapshots": {}})
 
         self.assertEqual(mock_post.call_args.kwargs["data"], {"weight": "100.0"})
-
-    @patch("src.integrations.gluvok.client.requests.Session.post")
-    def test_post_to_cloud_aborts_when_credentials_missing(self, mock_post: Mock):
-        with patch.object(ConfigManager, "device_key", ""):
-            session = {"weight": 1000.0, "anpr_plate": "MH12AB1234"}
-            post_to_cloud(session)
-
-        mock_post.assert_not_called()
-        error_counts = get_error_counts()
-        self.assertGreaterEqual(error_counts.get("CLOUD_AUTH_FAILED", 0), 1)
 
     @patch("src.integrations.gluvok.client.requests.Session.post")
     def test_post_to_cloud_sends_with_device_key_only(self, mock_post: Mock):
@@ -306,7 +296,7 @@ class TestCloudPost(unittest.TestCase):
 
         port_a = self._serve(redirect)
 
-        with patch("src.config.config.gluvok_base_url", f"http://127.0.0.1:{port_a}"):
+        with patch("src.config.config.base_url", f"http://127.0.0.1:{port_a}"):
             result = transmit_entry_multipart("MH12AB1234", 100.0)
 
         self.assertEqual(seen, [])
@@ -315,7 +305,7 @@ class TestCloudPost(unittest.TestCase):
     def test_transmit_retries_503_with_same_idempotency_key(self):
         url, seen = self._serve_script([(503, {}, b"down"), (201, {}, b'{"data":{"entry_id":7}}')])
 
-        with patch("src.config.config.gluvok_base_url", url):
+        with patch("src.config.config.base_url", url):
             result = transmit_entry_multipart("MH12AB1234", 100.0)
 
         self.assertTrue(result[0])
@@ -329,7 +319,7 @@ class TestCloudPost(unittest.TestCase):
         retries: list[int] = []
 
         with (
-            patch("src.config.config.gluvok_base_url", url),
+            patch("src.config.config.base_url", url),
             patch("urllib3.util.retry.time.sleep"),
         ):
             result = transmit_entry_multipart("MH12AB1234", 100.0, on_retry=lambda: retries.append(1))
@@ -343,7 +333,7 @@ class TestCloudPost(unittest.TestCase):
             [(429, {"Retry-After": "0"}, b"slow down"), (201, {}, b'{"data":{"entry_id":8}}')]
         )
 
-        with patch("src.config.config.gluvok_base_url", url):
+        with patch("src.config.config.base_url", url):
             result = transmit_entry_multipart("MH12AB1234", 100.0)
 
         self.assertTrue(result[0])
@@ -354,17 +344,17 @@ class TestCloudPost(unittest.TestCase):
         self.assertEqual(_RETRY.parse_retry_after("5"), 5)
 
     def test_base_url_must_be_https_unless_loopback(self):
-        self.assertEqual(_gluvok_base_url("https://gluvok.vercel.app/"), "https://gluvok.vercel.app")
+        self.assertEqual(_base_url("https://gluvok.vercel.app/"), "https://gluvok.vercel.app")
         for ok in ("http://127.0.0.1:8000", "http://localhost:3000", "http://[::1]:3000", "https://localhost"):
-            self.assertEqual(_gluvok_base_url(ok), ok)
+            self.assertEqual(_base_url(ok), ok)
         for bad in ("http://gluvok.vercel.app", "http://10.0.0.5", "ftp://127.0.0.1", "gluvok.vercel.app", ""):
             with self.assertRaises(ValueError, msg=bad):
-                _gluvok_base_url(bad)
+                _base_url(bad)
 
     def test_transmit_does_not_retry_400(self):
         url, seen = self._serve_script([(400, {}, b"bad weight")])
 
-        with patch("src.config.config.gluvok_base_url", url):
+        with patch("src.config.config.base_url", url):
             result = transmit_entry_multipart("MH12AB1234", 100.0)
 
         self.assertFalse(result[0])

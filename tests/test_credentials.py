@@ -15,17 +15,47 @@ def test_no_credential_literal_outside_tests():
     assert out.stdout == "", out.stdout
 
 
-def test_verify_credentials_rejects_everything_when_password_unset(monkeypatch):
-    from src.web import auth
-    monkeypatch.setattr(auth, "SUPERADMIN_PASS", "")
-    assert auth.verify_credentials("superadmin", "") is False
+@pytest.mark.parametrize("name", ["DEVICE_KEY", "BASE_URL", "SUPERADMIN_PASS", "HERMES_HOTSPOT_PASS"])
+def test_a_mandatory_setting_that_is_missing_or_empty_is_refused(monkeypatch, name):
+    from decouple import UndefinedValueError
+
+    from src.config.env import required
+    assert required(name)
+    monkeypatch.setenv(name, "  ")
+    with pytest.raises(UndefinedValueError, match=name):
+        required(name)
+    monkeypatch.delenv(name)
+    with pytest.raises(UndefinedValueError, match=name):
+        required(name)
 
 
-def test_require_runtime_secrets_exits_when_unset(monkeypatch):
+def test_config_cannot_be_built_without_the_device_key_or_base_url(monkeypatch):
+    from decouple import UndefinedValueError
+
+    from src.config.manager import ConfigManager
+    monkeypatch.delenv("DEVICE_KEY")
+    with pytest.raises(UndefinedValueError, match="DEVICE_KEY"):
+        ConfigManager()
+    monkeypatch.setenv("DEVICE_KEY", "k")
+    monkeypatch.delenv("BASE_URL")
+    with pytest.raises(UndefinedValueError, match="BASE_URL"):
+        ConfigManager()
+
+
+@pytest.mark.parametrize(("value", "enabled"), [(None, False), ("0", False), ("", False), ("1", True)])
+def test_offline_queue_is_off_unless_set_to_1(monkeypatch, value, enabled):
+    from src.config.manager import ConfigManager
+    if value is None:
+        monkeypatch.delenv("HERMES_OFFLINE_QUEUE", raising=False)
+    else:
+        monkeypatch.setenv("HERMES_OFFLINE_QUEUE", value)
+    assert ConfigManager().offline_queue_enabled is enabled
+
+
+def test_admin_check_is_the_password_alone():
     from src.web import auth
-    monkeypatch.delenv("SUPERADMIN_PASS", raising=False)
-    with pytest.raises(SystemExit):
-        auth.require_runtime_secrets()
+    assert auth.verify_password(auth.SUPERADMIN_PASS) is True
+    assert auth.verify_password("") is False
 
 
 def test_hotspot_refuses_short_or_missing_psk(monkeypatch):
@@ -41,9 +71,11 @@ def test_hotspot_refuses_short_or_missing_psk(monkeypatch):
 def test_deploy_env_text_requires_and_escapes_secrets(monkeypatch):
     from scripts import deploy
     monkeypatch.setenv("DEVICE_KEY", "k")
+    monkeypatch.setenv("BASE_URL", "https://c.test")
+    monkeypatch.setenv("HERMES_OFFLINE_QUEUE", "")
     monkeypatch.setenv("SUPERADMIN_PASS", 'a"b\\c')
     monkeypatch.setenv("HERMES_HOTSPOT_PASS", "test-hotspot-pass")
-    assert deploy.secrets_env_text() == 'DEVICE_KEY="k"\n' + 'SUPERADMIN_PASS="a\\"b\\\\c"\nHERMES_HOTSPOT_PASS="test-hotspot-pass"\n'
+    assert deploy.secrets_env_text() == 'DEVICE_KEY="k"\nBASE_URL="https://c.test"\n' + 'SUPERADMIN_PASS="a\\"b\\\\c"\nHERMES_HOTSPOT_PASS="test-hotspot-pass"\n'
     monkeypatch.delenv("HERMES_HOTSPOT_PASS")
     with pytest.raises(SystemExit):
         deploy.secrets_env_text()

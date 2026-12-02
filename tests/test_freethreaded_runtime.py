@@ -31,7 +31,7 @@ def test_importing_all_of_src_keeps_gil_disabled():
     res = subprocess.run(
         [sys.executable, "-W", "error::RuntimeWarning", "-c", _IMPORT_ALL],
         capture_output=True, text=True, timeout=60, check=False,
-        env={"SUPERADMIN_PASS": "x", "HERMES_HOTSPOT_PASS": "x" * 8, "PATH": ""},
+        env={"DEVICE_KEY": "x", "BASE_URL": "https://x.test", "SUPERADMIN_PASS": "x", "HERMES_HOTSPOT_PASS": "x" * 8, "PATH": ""},
     )
     assert res.returncode == 0, res.stderr[-2000:]
 

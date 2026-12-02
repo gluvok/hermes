@@ -64,7 +64,7 @@ def cloud(monkeypatch: pytest.MonkeyPatch) -> Generator[tuple[list[tuple[int, by
 
     server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
     threading.Thread(target=server.serve_forever, daemon=True).start()
-    monkeypatch.setattr("src.config.config.gluvok_base_url", f"http://127.0.0.1:{server.server_address[1]}")
+    monkeypatch.setattr("src.config.config.base_url", f"http://127.0.0.1:{server.server_address[1]}")
     monkeypatch.setattr(ConfigManager, "device_key", "test-device-key")
     yield script, seen
     server.shutdown()
@@ -143,7 +143,7 @@ def test_a_direct_post_rejected_with_a_permanent_4xx_is_counted_not_queued() -> 
     assert get_unsent_weighment_count() == 1
 
 
-@pytest.mark.parametrize("status", [401, 403, 404, 408, 429])  # 404: wrong GLUVOK_BASE_URL or route not deployed yet
+@pytest.mark.parametrize("status", [401, 403, 404, 408, 429])  # 404: wrong BASE_URL or route not deployed yet
 def test_a_4xx_that_can_clear_up_keeps_the_row_at_the_head(status: int) -> None:
     outbox.enqueue("k1", "MH12AB1234", 1.0, [])
     with patch(

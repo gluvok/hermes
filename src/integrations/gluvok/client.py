@@ -84,7 +84,7 @@ def _post_with_fallbacks(
     filename: str,
 ) -> requests.Response:
     """POSTs the entry; re-posts without the plate, then without images, if janus rejects those."""
-    entries_url = f"{config.gluvok_base_url}/api/entries/automatic"
+    entries_url = f"{config.base_url}/api/entries/automatic"
 
     def post(form: dict[str, str], parts: list) -> requests.Response:
         return http.post(
@@ -130,12 +130,6 @@ def transmit_entry_multipart(
     without one a fresh key is minted for this call.
     on_retry is called before each re-attempt (the cloud did not answer, or answered 408/429/5xx).
     """
-    if not config.device_key:
-        msg = "Device key (device_key) not configured."
-        logger.warning(f"[Gluvok API] POST entry aborted: {msg}")
-        record_cloud_event("CLOUD_AUTH_FAILED", msg, is_error=True)
-        return False, None, msg, False
-
     safe_plate = normalize_plate(detected_vehicle_number)
     headers, data, files, has_images = _build_request(
         detected_vehicle_number, weight, images, image_bytes, filename, idempotency_key

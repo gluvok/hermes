@@ -7,18 +7,19 @@ from urllib.parse import urlsplit
 from decouple import config as env
 
 from src.config import client_config as cc
+from src.config.env import required
 from src.config.runtime import RuntimeConfig
 
 _LOOPBACK_HOSTS = ("127.0.0.1", "::1", "localhost")
 
 
-def _gluvok_base_url(raw: str) -> str:
+def _base_url(raw: str) -> str:
     """Every upload carries the device key, so refuse plain http unless it never leaves this machine."""
     url = raw.rstrip("/")
     parts = urlsplit(url)
     if parts.scheme != "https" and not (parts.scheme == "http" and parts.hostname in _LOOPBACK_HOSTS):
         raise ValueError(
-            f"GLUVOK_BASE_URL must be https (http only for loopback); "
+            f"BASE_URL must be https (http only for loopback); "
             f"got scheme {parts.scheme!r}, host {parts.hostname!r}."
         )
     return url
@@ -27,14 +28,14 @@ def _gluvok_base_url(raw: str) -> str:
 class ConfigManager:
     def __init__(self, db_path: str | None = None) -> None:
         self.runtime = RuntimeConfig(db_path)
-        self.gluvok_base_url = _gluvok_base_url(env("GLUVOK_BASE_URL", default="https://gluvok.vercel.app"))
-        self.anpr_server_timeout = env("ANPR_SERVER_TIMEOUT", default=30.0, cast=float)
-        self.offline_queue_enabled = env("HERMES_OFFLINE_QUEUE", default="") == "1"  # the SQLite outbox: weigh while Wi-Fi is down, replay failed uploads
+        self._device_key = required("DEVICE_KEY")
+        self.base_url = _base_url(required("BASE_URL"))
+        self.offline_queue_enabled = env("HERMES_OFFLINE_QUEUE", default=False, cast=bool)  # the SQLite outbox: weigh while Wi-Fi is down, replay failed uploads
 
     @property
     def weight_threshold(self) -> float: return float(self.runtime.get("min_weight", cc.MIN_WEIGHT))
     @property
-    def device_key(self) -> str: return env("DEVICE_KEY", default="")
+    def device_key(self) -> str: return self._device_key
     @property
     def anpr_server_url(self) -> str: return cc.ANPR_SERVER_URL
 

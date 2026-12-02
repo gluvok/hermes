@@ -11,7 +11,7 @@ CHECK_TARGETS = (("1.1.1.1", 53), ("8.8.8.8", 53))
 
 def _check_targets() -> tuple[tuple[str, int], ...]:
     try:
-        parsed = urlparse(config.gluvok_base_url)
+        parsed = urlparse(config.base_url)
         if parsed.hostname:
             port = parsed.port or (443 if parsed.scheme == "https" else 80)
             return ((parsed.hostname, port), *CHECK_TARGETS)

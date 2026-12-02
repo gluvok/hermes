@@ -7,7 +7,7 @@
 The scale, cameras, Argus and the Gluvok cloud are replaced by one local HTTP server and a weight
 feeder. Everything between them is the real code: UART packet parser, stability machine, session,
 upload client, outbox and LED controller. Each scenario runs in its own process, because
-HERMES_OFFLINE_QUEUE and GLUVOK_BASE_URL are read once, when the config is built.
+HERMES_OFFLINE_QUEUE and BASE_URL are read once, when the config is built.
 """
 from __future__ import annotations
 
@@ -326,7 +326,7 @@ def _run(name: str, realtime: bool) -> bool:
     world = World()
     base = _serve(world)
     os.environ.update(
-        GLUVOK_BASE_URL=base, DEVICE_KEY="simulator-device-key", HERMES_OFFLINE_QUEUE="1" if scenario.queue else "",
+        BASE_URL=base, DEVICE_KEY="simulator-device-key", HERMES_OFFLINE_QUEUE="1" if scenario.queue else "0",
         SUPERADMIN_PASS="simulator", HERMES_HOTSPOT_PASS="simulator",
     )
     sys.path.insert(0, REPO)  # import Hermes only now: it reads the environment at import

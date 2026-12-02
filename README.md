@@ -17,7 +17,7 @@ Architecture: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Module reference: [d
 
 ## Run from source
 
-Copy `.env.example` to `.env` and fill it in. Hermes exits at startup unless `SUPERADMIN_PASS` and `HERMES_HOTSPOT_PASS` are set:
+Copy `.env.example` to `.env` and fill it in. Hermes does not start unless `DEVICE_KEY`, `BASE_URL`, `SUPERADMIN_PASS` and `HERMES_HOTSPOT_PASS` are all set:
 
 ```bash
 cp .env.example .env
@@ -25,7 +25,7 @@ uv sync
 uv run python main.py
 ```
 
-Settings are read with python-decouple: a variable exported in your shell overrides the same line in `.env`. The cloud device key is `DEVICE_KEY`, sent as the `x-api-key` header. Without it the console works but uploads fail.
+Settings are read with python-decouple: a variable exported in your shell overrides the same line in `.env`. The cloud device key is `DEVICE_KEY`, sent as the `x-api-key` header to `BASE_URL`.
 
 ## Build a native binary
 
@@ -36,7 +36,7 @@ uv run python scripts/build.py         # build into dist/hermes
 
 ## Deploy to a Pi
 
-Set `DEVICE_KEY`, `SUPERADMIN_PASS` and `HERMES_HOTSPOT_PASS` in your local shell, then:
+Set `DEVICE_KEY`, `BASE_URL`, `SUPERADMIN_PASS` and `HERMES_HOTSPOT_PASS` in your local shell, then:
 
 ```bash
 uv run python scripts/deploy.py --host <user>@<pi-host>
@@ -57,16 +57,16 @@ cd /opt/hermes && ./run.sh        # run in the foreground
 
 ## Console
 
-`http://<pi-ip>:8080`. Sign in as `superadmin` (override with `SUPERADMIN_USER`) with `SUPERADMIN_PASS`.
+`http://<pi-ip>:8080`. Sign in with `SUPERADMIN_PASS`; there is no user name.
 
 - Without signing in, `/api/status` shows health only.
 - Signed in, you can change the minimum weight, serial port, baud rate, stability window and tolerance, camera URLs, and Wi-Fi.
-- There is no login endpoint or session: the browser sends the credentials with every protected request (HTTP Basic) and forgets them when the tab closes or you sign out.
-- Wrong credentials are limited to 5 per minute per IP.
+- There is no login endpoint or session: the browser sends the password with every protected request (`X-Admin-Secret` header) and forgets them when the tab closes or you sign out.
+- Wrong passwords are limited to 5 per minute per IP.
 
 ## Wi-Fi fallback
 
-When connectivity checks fail twice in a row, Hermes starts a hotspot named `hermes` (passphrase `HERMES_HOTSPOT_PASS`) and a captive portal at `http://10.42.0.1` (`http://hermes.local`). Joining a network from the portal requires the admin user ID and password. The hotspot stops when the internet returns. While offline, weighing is blocked unless `HERMES_OFFLINE_QUEUE=1`.
+When connectivity checks fail twice in a row, Hermes starts a hotspot named `hermes` (passphrase `HERMES_HOTSPOT_PASS`) and a captive portal at `http://10.42.0.1` (`http://hermes.local`). Joining a network from the portal requires the admin password. The hotspot stops when the internet returns. While offline, weighing is blocked unless `HERMES_OFFLINE_QUEUE=1`.
 
 While the hotspot is up, Hermes looks every two minutes for a Wi-Fi network it has joined before and rejoins it on its own.
 

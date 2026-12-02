@@ -32,7 +32,7 @@ class TestWiFiManager(unittest.TestCase):
             raise OSError("DNS blocked")
 
         with (
-            patch("src.config.config.gluvok_base_url", "https://staging.example.com:8443"),
+            patch("src.config.config.base_url", "https://staging.example.com:8443"),
             patch("socket.create_connection", side_effect=fake_conn),
         ):
             self.assertTrue(connectivity.is_network_connected())
@@ -49,7 +49,7 @@ class TestWiFiManager(unittest.TestCase):
             raise OSError("Cloud down")
 
         with (
-            patch("src.config.config.gluvok_base_url", "https://gluvok.vercel.app"),
+            patch("src.config.config.base_url", "https://gluvok.vercel.app"),
             patch("socket.create_connection", side_effect=fake_conn),
         ):
             self.assertTrue(connectivity.is_network_connected())
@@ -64,7 +64,7 @@ class TestWiFiManager(unittest.TestCase):
             raise OSError("Unreachable")
 
         with (
-            patch("src.config.config.gluvok_base_url", "https://host:abc"),
+            patch("src.config.config.base_url", "https://host:abc"),
             patch("socket.create_connection", side_effect=fake_conn),
         ):
             self.assertFalse(connectivity.is_network_connected())

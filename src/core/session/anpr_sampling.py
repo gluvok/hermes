@@ -13,6 +13,7 @@ import requests
 from src.config import config
 from src.config.constants import (
     ANPR_CAPTURE_INTERVAL,
+    ANPR_SERVER_TIMEOUT,
     POST_STABILITY_DURATION,
 )
 from src.core.session.state import SessionPhase, SessionState
@@ -145,7 +146,7 @@ class AnprSampling(SessionState):
             self._pending_anpr_futures.extend(futures)
 
         if wait and futures:
-            concurrent.futures.wait(futures, timeout=config.anpr_server_timeout)
+            concurrent.futures.wait(futures, timeout=ANPR_SERVER_TIMEOUT)
 
         return futures
 

@@ -45,7 +45,6 @@ from src.devices import (
     stop_wifi_watchdog,
 )
 from src.web import start_web_server, stop_web_server
-from src.web.auth import require_runtime_secrets
 
 
 # ── Graceful shutdown ─────────────────────────────────────────────────────────
@@ -74,7 +73,6 @@ def _warn_if_gil_enabled() -> None:
 
 
 def setup():
-    require_runtime_secrets()
     _warn_if_gil_enabled()
     logger.info("")
     logger.info("==============================================")
@@ -107,11 +105,6 @@ def setup():
     # Log camera topology (Main ANPR vs Auxiliary cameras)
     log_camera_fleet()
 
-    # Verify Gluvok Cloud device credentials
-    if config.device_key:
-        logger.info("[Auth] Gluvok device key configured.")
-    else:
-        logger.warning("[Auth] DEVICE_KEY is not set; uploads will be refused.")
 
 
 def _supervise_threads() -> None:

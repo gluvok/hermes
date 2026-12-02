@@ -69,7 +69,7 @@ class CaptivePortalHandler(http.server.BaseHTTPRequestHandler):
         from src.web.auth import (
             is_rate_limited,
             record_failed_login,
-            verify_credentials,
+            verify_password,
         )
         try: length = int(self.headers.get("Content-Length", 0) or 0)
         except ValueError: length = -1
@@ -87,9 +87,9 @@ class CaptivePortalHandler(http.server.BaseHTTPRequestHandler):
         if is_rate_limited(ip):
             self._send_json({"success": False, "message": "Too many attempts"}, status=429)
             return
-        if not verify_credentials(str(payload.get("userid", "")), str(payload.get("admin_password", ""))):
+        if not verify_password(str(payload.get("admin_password", ""))):
             record_failed_login(ip)
-            self._send_json({"success": False, "message": "Admin credentials required"}, status=401)
+            self._send_json({"success": False, "message": "Admin password required"}, status=401)
             return
         ssid = str(payload.get("ssid", "")).strip()
         pwd = str(payload.get("password") or payload.get("passphrase") or "")
