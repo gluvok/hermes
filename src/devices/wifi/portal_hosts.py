@@ -1,10 +1,10 @@
 """portal_hosts.py — Ensures hermes.local is mapped in /etc/hosts for local Pi access."""
 from __future__ import annotations
 
-import logging
 from pathlib import Path
 
-logger = logging.getLogger(__name__)
+from loguru import logger
+
 DEFAULT_HOSTS = Path("/etc/hosts")
 
 
@@ -27,10 +27,10 @@ def ensure_local_domain(domain: str = "hermes.local", ips: tuple[str, ...] = ("1
             import subprocess
             res = subprocess.run(["sudo", "-n", "tee", str(hosts_path)], input=payload, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
             if res.returncode != 0: raise
-        logger.info("[Hosts] Configured %s in %s: %s", domain, hosts_path, ", ".join(ips))
+        logger.info(f"[Hosts] Configured {domain} in {hosts_path}: {", ".join(ips)}")
         return True
     except OSError as e:
-        logger.warning("[Hosts] Cannot update %s: %s", hosts_path, e)
+        logger.warning(f"[Hosts] Cannot update {hosts_path}: {e}")
         return False
 
 

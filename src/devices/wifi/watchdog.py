@@ -1,9 +1,10 @@
 """watchdog.py — Flap-debounced background Wi-Fi connectivity watchdog."""
 from __future__ import annotations
 
-import logging
 import threading
 import time
+
+from loguru import logger
 
 from src.core.wifi_vault import get_saved_wifi_networks, get_wifi_password
 from src.devices.wifi import hotspot
@@ -13,7 +14,6 @@ from src.devices.wifi.connectivity import is_network_connected
 from src.devices.wifi.hotspot import is_hotspot_active
 from src.devices.wifi.scanner import scan_networks
 
-logger = logging.getLogger(__name__)
 _watchdog_thread: threading.Thread | None = None
 _running = False
 
@@ -28,7 +28,7 @@ def notify_network_status(online: bool) -> None:
         try:
             getattr(__import__(mod, fromlist=[attr]), attr).set_network_status(online)
         except Exception:
-            logger.exception("[Watchdog] %s.set_network_status failed", attr)
+            logger.exception(f"[Watchdog] {attr}.set_network_status failed")
 
 
 def _try_saved_wifi() -> None:
@@ -41,7 +41,7 @@ def _try_saved_wifi() -> None:
     for saved in get_saved_wifi_networks():  # most recently used first
         ssid = saved["ssid"]
         if ssid in visible and (password := get_wifi_password(ssid)) is not None:
-            logger.info("[Watchdog] Saved network '%s' is in range. Leaving hotspot to rejoin it...", ssid)
+            logger.info(f"[Watchdog] Saved network '{ssid}' is in range. Leaving hotspot to rejoin it...")
             connect_to_wifi(ssid, password)
             return
 

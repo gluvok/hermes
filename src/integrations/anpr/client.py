@@ -2,19 +2,17 @@
 
 from __future__ import annotations
 
-import logging
 import time
 from collections.abc import Callable, Sequence
 from concurrent.futures import Future, ThreadPoolExecutor
 from typing import Any
 
 import requests
+from loguru import logger
 
 from src.config import config
 from src.config.constants import ANPR_SERVER_TIMEOUT
 from src.integrations.anpr.parsing import parse_anpr_response
-
-logger = logging.getLogger(__name__)
 
 
 def resolve_anpr_endpoint(url: str | None = None) -> str:

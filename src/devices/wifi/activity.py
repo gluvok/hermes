@@ -1,11 +1,10 @@
 """activity.py — Thread synchronization and watchdog suspension tracker."""
 from __future__ import annotations
 
-import logging
 import threading
 import time
 
-logger = logging.getLogger(__name__)
+from loguru import logger
 
 nmcli_lock = threading.RLock()
 _activity_lock = threading.Lock()
@@ -18,7 +17,7 @@ def suspend_watchdog(seconds: float = 10.0) -> None:
     with _activity_lock:
         now = time.monotonic()
         _suspended_until = max(_suspended_until, now + seconds)
-        logger.info("[Watchdog] Connectivity checks suspended for %.1fs", seconds)
+        logger.info(f"[Watchdog] Connectivity checks suspended for {seconds:.1f}s")
 
 
 def is_watchdog_suspended() -> bool:

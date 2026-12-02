@@ -26,3 +26,7 @@ dev = [
 [tool.pytest.ini_options]
 pythonpath = ["."]
 testpaths = ["tests"]
+
+[tool.ruff.lint]
+# loguru's logger, so `except Exception: logger.exception(...)` counts as logged, as it did for stdlib logging (BLE001)
+logger-objects = ["loguru.logger"]

@@ -2,12 +2,12 @@
 
 from __future__ import annotations
 
-import logging
 import uuid
 from collections.abc import Callable
 from typing import Any, Self
 
 import requests
+from loguru import logger
 from requests.adapters import HTTPAdapter
 from urllib3.util import Retry
 
@@ -24,7 +24,6 @@ from src.integrations.janus.payload import (
 )
 from src.integrations.janus.response import parse_cloud_response, record_cloud_event
 
-logger = logging.getLogger(__name__)
 
 class _NotifyingRetry(Retry):
     """A Retry that calls on_retry each time another attempt is about to be made."""
@@ -164,10 +163,7 @@ def post_to_cloud(
     idempotency_key: str | None = None,
     on_retry: Callable[[], None] | None = None,
 ) -> tuple[bool, str | None, str | None, bool]:
-    """
-    Bridge function: transmits entry from session dictionary and updates telemetry.
-    Preserved for direct callers; does NOT wipe session_payload on completion.
-    """
+    """Transmits the entry held in a session package; session_payload is left untouched."""
     plate, weight, images_to_send = package_to_entry(session_payload)
     return transmit_entry_multipart(
         detected_vehicle_number=plate,

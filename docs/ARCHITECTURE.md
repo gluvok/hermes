@@ -114,7 +114,8 @@ Package `src/devices/wifi/` drives NetworkManager through `nmcli` (via `sudo -n`
 | `device_key` | `DEVICE_KEY` in the environment or `.env` | No |
 | `anpr_server_url` | `client_config.py` (`http://127.0.0.1:8000/recognize`) | No |
 | `min_weight`, `serial_port`, `serial_baudrate`, `stability_duration`, `stability_tolerance`, `anpr_camera_urls`, `auxiliary_camera_urls` | `runtime_config` table in `data/hermes.db`, else `client_config.py` | Yes (`POST /api/config`) |
-| `wifi_ssid`, `wifi_password` | `runtime_config` | Yes (`POST /api/wifi`) |
+| `wifi_ssid` | `runtime_config` | Yes (`POST /api/wifi`) |
+| Wi-Fi passwords | `wifi_networks` table (the vault) in `data/hermes.db` | Yes (`POST /api/wifi`) |
 
 `client_config.py` holds no credentials. There are no licence files: janus identifies the center from the key. Defaults until changed in the console: `min_weight` 200 kg, serial `/dev/ttyAMA0` at 2400 baud.
 

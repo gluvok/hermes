@@ -42,8 +42,6 @@ class ConfigManager:
     @property
     def wifi_ssid(self) -> str: return str(self.runtime.get("wifi_ssid", cc.WIFI_SSID))
     @property
-    def wifi_password(self) -> str: return str(self.runtime.get("wifi_password", cc.WIFI_PASSWORD))
-    @property
     def serial_port(self) -> str: return str(self.runtime.get("serial_port", cc.SERIAL_PORT))
     @property
     def serial_baudrate(self) -> int: return int(self.runtime.get("serial_baudrate", cc.SERIAL_BAUDRATE))
@@ -59,5 +57,5 @@ class ConfigManager:
     def auxiliary_camera_urls(self) -> list[str]: return list(self.runtime.get("auxiliary_camera_urls", cc.AUXILIARY_CAMERA_URLS))
 
     def update_system_config(self, **kwargs: Any) -> None: self.runtime.update_system(**kwargs)
-    def update_wifi_credentials(self, s: str, p: str) -> None: self.runtime.update_wifi(s, p)
-    def clear_wifi_credentials(self) -> None: self.runtime.clear_wifi()
+    def update_wifi_ssid(self, ssid: str) -> None: self.runtime.update_wifi(ssid)
+    def clear_wifi_ssid(self) -> None: self.runtime.update_wifi("")

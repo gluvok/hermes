@@ -11,18 +11,16 @@ Layer architecture:
   src/config/       — Centralized settings & operational constants
 """
 
-import logging
 import signal
 import sys
 import time
 
-# ── Logging setup ─────────────────────────────────────────────────────────────
-from src.core.logger import setup_colored_logging
+from loguru import logger
 
-setup_colored_logging(level=logging.INFO)
-logger = logging.getLogger(__name__)
+from src.logger import setup_logging
 
-# ── Import decoupled layer modules ───────────────────────────────────────────
+setup_logging()
+
 from src.config import config
 from src.core import (
     init_db,
@@ -47,7 +45,6 @@ from src.devices import (
 from src.web import start_web_server, stop_web_server
 
 
-# ── Graceful shutdown ─────────────────────────────────────────────────────────
 def shutdown(signum, frame):
     logger.info("\n[Main] Shutdown signal received. Cleaning up...")
     led_controller.cleanup()
@@ -63,9 +60,7 @@ def shutdown(signum, frame):
 signal.signal(signal.SIGINT,  shutdown)
 signal.signal(signal.SIGTERM, shutdown)
 
-# ─────────────────────────────────────────────────────────────────────────────
-#  SETUP
-# ─────────────────────────────────────────────────────────────────────────────
+
 def _warn_if_gil_enabled() -> None:
     """Hermes is pinned to free-threaded 3.14t; an extension without Py_mod_gil silently re-enables the GIL."""
     if sys._is_gil_enabled():
@@ -79,32 +74,24 @@ def setup():
     logger.info("Janus Weighment & ANPR System Starting...")
     logger.info("==============================================")
 
-    # Initialize RGB LED indicator: Green (1s) -> Red (1s) -> Blue (1s) -> Idle
     led_controller.startup_test(delay=1.0)
     led_controller.set_network_status(is_wifi_connected())
 
-    # Start UART scale reader thread
     get_uart_reader().start()
 
-    # Start fallback diagnostics and Wi-Fi configuration web server
     start_web_server(port=8080)
 
-    # Start automatic Wi-Fi watchdog & emergency hotspot monitor
     start_wifi_watchdog(interval=1.0)
 
-    # Initialize SQLite database for Wi-Fi credentials and system settings
     init_db()
 
     # Replay weighments whose upload failed (survives restarts: rows live in SQLite)
     if config.offline_queue_enabled:
         start_outbox_drain()
 
-    # Log active client settings
     logger.info(f"[Config] Threshold: {config.weight_threshold:.1f} kg")
 
-    # Log camera topology (Main ANPR vs Auxiliary cameras)
     log_camera_fleet()
-
 
 
 def _supervise_threads() -> None:
@@ -127,9 +114,7 @@ def loop():
         scale_state_machine._trigger_upload(completed_package)
     time.sleep(1)
 
-# ─────────────────────────────────────────────────────────────────────────────
-#  Entry point
-# ─────────────────────────────────────────────────────────────────────────────
+
 if __name__ == "__main__":
     setup()
     while True:

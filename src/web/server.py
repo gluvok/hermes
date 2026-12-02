@@ -4,12 +4,11 @@ import logging
 import threading
 from typing import Any
 
+from loguru import logger
 from werkzeug.serving import BaseWSGIServer, WSGIRequestHandler, make_server
 
 from src.core.telemetry import record_system_event
 from src.web.app import create_app
-
-logger = logging.getLogger(__name__)
 
 
 class HermesWSGIRequestHandler(WSGIRequestHandler):

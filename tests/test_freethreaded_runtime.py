@@ -36,10 +36,10 @@ def test_importing_all_of_src_keeps_gil_disabled():
     assert res.returncode == 0, res.stderr[-2000:]
 
 
-def test_startup_warns_when_gil_is_enabled(monkeypatch):
+def test_startup_warns_when_gil_is_enabled(monkeypatch, restore_logging):
     saved = {sig: signal.getsignal(sig) for sig in (signal.SIGINT, signal.SIGTERM)}
     try:
-        import main  # module-level code installs SIGINT/SIGTERM handlers and resets logging; undone below
+        import main  # module-level code installs SIGINT/SIGTERM handlers (undone below) and sets up logging (undone by restore_logging)
     finally:
         for sig, handler in saved.items():
             signal.signal(sig, handler)

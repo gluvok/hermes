@@ -3,12 +3,12 @@
 from __future__ import annotations
 
 import concurrent.futures
-import logging
 import threading
 import time
 from concurrent.futures import Future
 
 import requests
+from loguru import logger
 
 from src.config import config
 from src.config.constants import (
@@ -19,8 +19,6 @@ from src.config.constants import (
 from src.core.session.state import SessionPhase, SessionState
 from src.devices.camera import capture_anpr_snapshots
 from src.integrations.anpr import dispatch_anpr_batch
-
-logger = logging.getLogger(__name__)
 
 
 class AnprSampling(SessionState):

@@ -3,13 +3,11 @@
 from __future__ import annotations
 
 import json
-import logging
 import math
 from typing import Any
 
 import requests
-
-logger = logging.getLogger(__name__)
+from loguru import logger
 
 
 def _normalize_plate_value(plate_val: object) -> str | None:
@@ -60,30 +58,24 @@ def _extract_plate_from_dict(
     Therefore, we only inspect results[0].
     If results is empty or results[0] contains no valid plate, returns (None, "NO_PLATE_DETECTED").
     """
-    if "results" in data:
-        results = data.get("results")
-        if isinstance(results, list) and len(results) > 0:
-            first = results[0]
-            if isinstance(first, dict):
-                if meta_out is not None:
-                    meta_out["vehicle_box"] = _parse_vehicle_box(first.get("vehicle_box"))
-                plate_clean = _normalize_plate_value(first.get("plate"))
-                if plate_clean:
-                    vtype = first.get("vehicle_type") or "vehicle"
-                    conf = first.get("confidence")
-                    conf_str = f", conf={conf:.4f}" if isinstance(conf, (int, float)) else ""
-                    logger.info(f"[ANPR] Argus best plate: '{plate_clean}' ({vtype}{conf_str})")
-                    return plate_clean, "SUCCESS"
-        logger.info("[ANPR] Argus returned empty or unreadable results list.")
-        return None, "NO_PLATE_DETECTED"
+    if "results" not in data:  # generic/flat JSON endpoints: {"plate": "..."}
+        if meta_out is not None:
+            meta_out["vehicle_box"] = _parse_vehicle_box(data.get("vehicle_box"))
+        return _plate_from_flat_keys(data) or (None, "NO_PLATE_DETECTED")
 
-    # Fallback for generic/flat JSON endpoints: {"plate": "..."}
-    if meta_out is not None:
-        meta_out["vehicle_box"] = _parse_vehicle_box(data.get("vehicle_box"))
-    from_flat = _plate_from_flat_keys(data)
-    if from_flat is not None:
-        return from_flat
-
+    results = data["results"]
+    first = results[0] if isinstance(results, list) and results else None
+    if isinstance(first, dict):
+        if meta_out is not None:
+            meta_out["vehicle_box"] = _parse_vehicle_box(first.get("vehicle_box"))
+        plate_clean = _normalize_plate_value(first.get("plate"))
+        if plate_clean:
+            vtype = first.get("vehicle_type") or "vehicle"
+            conf = first.get("confidence")
+            conf_str = f", conf={conf:.4f}" if isinstance(conf, (int, float)) else ""
+            logger.info(f"[ANPR] Argus best plate: '{plate_clean}' ({vtype}{conf_str})")
+            return plate_clean, "SUCCESS"
+    logger.info("[ANPR] Argus returned empty or unreadable results list.")
     return None, "NO_PLATE_DETECTED"
 
 

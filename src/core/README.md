@@ -9,7 +9,6 @@ The weighment itself: from the first weight above the threshold to an entry the 
 | `outbox/` | The SQLite queue for weighments the cloud has not accepted (only with `HERMES_OFFLINE_QUEUE=1`) |
 | `telemetry.py` | In-memory counters and event log shown by the console |
 | `db.py`, `wifi_vault.py` | SQLite setup and saved Wi-Fi networks |
-| `logger.py` | Coloured log output |
 
 ## One weighment
 

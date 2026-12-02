@@ -10,7 +10,8 @@ wifi_setup.py           Standalone CLI: --scan, --connect, --hotspot
 run.sh                  Launcher: bin/hermes if built, else uv run, else python3
 scripts/                build.py (Nuitka), deploy.py, package.py, simulate.py (weighment cycles without hardware)
 src/config/             Settings, SQLite overrides
-src/core/               session/, stability machine, outbox/, telemetry, DB init, Wi-Fi vault, logging
+src/logger.py           setup_logging(): loguru to stdout in colour, stdlib logging routed in; modules use `from loguru import logger`
+src/core/               session/, stability machine, outbox/, telemetry, DB init, Wi-Fi vault
 src/devices/            scale/, camera.py, led/, wifi/
 src/integrations/       anpr/ (Argus), janus/ (cloud)
 src/services/           image_compressor.py
@@ -52,7 +53,6 @@ Constants: `INTER_CHAR_TIMEOUT_S=0.3`, `MAX_BUFFER_LEN=256`, `SCALE_TIMEOUT=0.05
 - **`telemetry.py`**: in-memory store. Event log (last 20), latest weighment, error counts, unsent-weighment counter, outbox size, 401/403 streak. `record_system_event`, `record_weighment_result`, `record_error_event`, `record_unsent_weighment`, `set_outbox_pending`, `record_cloud_auth`, `get_*`, `reset_telemetry`.
 - **`db.py`**: `init_db()` sets WAL and creates `wifi_networks`.
 - **`wifi_vault.py`**: save, list (no passwords), get, delete and clear saved networks.
-- **`logger.py`**: `setup_colored_logging`.
 
 ## `src/devices/`
 

@@ -2,13 +2,14 @@
 
 from __future__ import annotations
 
-import logging
 import sqlite3
 import threading
 import time
 from collections.abc import Generator
 from contextlib import closing, contextmanager
 from dataclasses import dataclass
+
+from loguru import logger
 
 from src.config.constants import CLOUD_MAX_IMAGES, OUTBOX_MAX_ROWS
 from src.config.store import get_config_db_path
@@ -18,8 +19,6 @@ from src.core.telemetry import (
     record_unsent_weighment,
     set_outbox_pending,
 )
-
-logger = logging.getLogger(__name__)
 
 _OUTBOX_DDL = """
 CREATE TABLE IF NOT EXISTS upload_outbox (
@@ -101,7 +100,7 @@ def enqueue(key: str, plate: str, weight: float, images: list[tuple[str, bytes]]
     if full:
         message = f"Outbox full ({OUTBOX_MAX_ROWS} rows): weighment {key} ({plate}, {weight:.3f} kg) is lost."
         logger.critical(f"[Outbox] {message}")
-        record_error_event("OUTBOX_FULL", message)
+        record_error_event("OUTBOX_FULL")
         record_system_event("OUTBOX_FULL", message)
         record_unsent_weighment()
         return False

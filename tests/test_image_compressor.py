@@ -134,7 +134,6 @@ class TestMidStabilityAndShortPostStability(unittest.TestCase):
 
     def tearDown(self):
         self.sm.reset_session()
-        self.machine.reset()
 
     def test_post_stability_duration_is_5_seconds(self):
         self.assertEqual(POST_STABILITY_DURATION, 5.0)

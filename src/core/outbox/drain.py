@@ -2,14 +2,13 @@
 
 from __future__ import annotations
 
-import logging
 import threading
+
+from loguru import logger
 
 from src.config.constants import OUTBOX_DRAIN_INTERVAL_S
 from src.core.outbox.store import next_row, note_attempt, publish_pending, remove
 from src.core.telemetry import record_unsent_weighment
-
-logger = logging.getLogger(__name__)
 
 # Guards the drain thread handle; the thread itself only reads its own stop Event.
 # RLock: main.shutdown() calls stop_outbox_drain() from a signal handler on the thread that may hold it.

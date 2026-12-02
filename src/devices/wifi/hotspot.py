@@ -1,7 +1,7 @@
 """hotspot.py — Manages the emergency Wi-Fi hotspot AP via nmcli."""
 from __future__ import annotations
 
-import logging
+from loguru import logger
 
 from src.config.env import required
 from src.devices.wifi import constants, runner
@@ -9,7 +9,6 @@ from src.devices.wifi.activity import suspend_watchdog
 from src.devices.wifi.ip import get_hotspot_ip
 from src.devices.wifi.portal_capport import setup_nm_capport_config
 
-logger = logging.getLogger(__name__)
 _hotspot_active = False
 C_SSID, C_CON = constants.DEFAULT_HOTSPOT_SSID, constants.HOTSPOT_CON_NAME
 C_PASS = required("HERMES_HOTSPOT_PASS")
@@ -40,7 +39,7 @@ def start_hotspot(ssid: str = C_SSID, password: str = C_PASS, iface: str | None 
         code, out = runner.run_nmcli(["device", "wifi", "hotspot", "ifname", dev, "con-name", con_name, "ssid", ssid, "password", password])
     _hotspot_active = (code == 0)
     suspend_watchdog(10.0)
-    logger.log(logging.INFO if _hotspot_active else logging.ERROR, "[WiFi] Hotspot '%s': %s", ssid, get_hotspot_ip(dev) if _hotspot_active else out)
+    logger.log("INFO" if _hotspot_active else "ERROR", f"[WiFi] Hotspot '{ssid}': {get_hotspot_ip(dev) if _hotspot_active else out}")
     return _hotspot_active
 
 

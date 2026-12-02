@@ -1,15 +1,15 @@
 """portal_redirect.py — Port cleanup and iptables redirection for captive portal."""
 from __future__ import annotations
 
-import logging
 import os
 import shutil
 import subprocess
 import time
 
+from loguru import logger
+
 from src.devices.wifi.constants import DEFAULT_DNS_PORT
 
-logger = logging.getLogger(__name__)
 _PATH = os.environ.get("PATH", "") + ":/usr/sbin:/sbin:/usr/local/sbin"
 
 
@@ -42,7 +42,7 @@ def setup_port_forwarding(iface: str = "wlan0", http_port: int = 80, dns_port: i
         _run_cmd([ipt, "-t", "nat", "-A", "OUTPUT", "-p", "tcp", "-d", "10.42.0.1", "--dport", "80", "-j", "REDIRECT", "--to-ports", hp])
     ok &= _run_cmd([ipt, "-t", "nat", "-A", "PREROUTING", "-i", iface, "-p", "udp", "--dport", "53", "-j", "REDIRECT", "--to-ports", dp])
     _run_cmd([ipt, "-t", "nat", "-A", "PREROUTING", "-i", iface, "-p", "tcp", "--dport", "53", "-j", "REDIRECT", "--to-ports", dp])
-    if ok: logger.info("[Redirect] iptables active: HTTP=%s, DNS :53 -> :%s", hp, dp)
+    if ok: logger.info(f"[Redirect] iptables active: HTTP={hp}, DNS :53 -> :{dp}")
     return ok
 
 

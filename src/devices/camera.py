@@ -9,7 +9,6 @@ Uses ThreadPoolExecutor for concurrent multi-camera snapshot capture.
 from __future__ import annotations
 
 import io
-import logging
 import re
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -17,14 +16,13 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 import av
 import requests
 import urllib3
+from loguru import logger
 
 from src.config import config
 from src.config.constants import (
     CAMERA_TIMEOUT,
     MAX_PARALLEL_CAMERA_WORKERS,
 )
-
-logger = logging.getLogger(__name__)
 
 # LAN cameras with self-signed certs; TLS verification deliberately off (see verify=False below)
 urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)

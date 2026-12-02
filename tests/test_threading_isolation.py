@@ -81,7 +81,7 @@ class TestThreadingIsolation(unittest.TestCase):
                             serial_port=f"/dev/ttyUSB{idx}",
                             serial_baudrate=1200 + (idx * 100),
                         )
-                        cm.update_wifi_credentials(f"SSID_{idx}_{i}", f"PASS_{idx}_{i}")
+                        cm.update_wifi_ssid(f"SSID_{idx}_{i}")
                 except (OSError, json.JSONDecodeError, ValueError, KeyError, RuntimeError) as e:
                     errors.append(e)
 

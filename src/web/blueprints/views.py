@@ -13,6 +13,8 @@ views_bp = Blueprint("views", __name__)
 def auto_redirect_config_domain() -> Any:
     if request.host.split(":")[0].lower() == "hermes.config" and request.path in {"/", "/index"}:
         return redirect("/config", code=302)
+    return None
+
 
 PAGE_ROUTES = (
     "/", "/index", "/scale", "/anpr", "/cloud",

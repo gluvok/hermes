@@ -16,7 +16,6 @@ import email
 import email.policy
 import io
 import json
-import logging
 import os
 import subprocess
 import sys
@@ -28,6 +27,8 @@ from dataclasses import dataclass, field
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any
 from unittest.mock import patch
+
+from loguru import logger
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PLATE = "MH12AB1234"
@@ -362,7 +363,8 @@ def main() -> int:
     args = parser.parse_args()
 
     if args.child:
-        logging.basicConfig(level=logging.INFO if args.verbose else logging.CRITICAL, format="          %(message)s")
+        logger.remove()
+        logger.add(sys.stderr, level="INFO" if args.verbose else "CRITICAL", format="          {message}")
         return 0 if _run(args.child, args.realtime) else 1
 
     if unknown := [s for s in args.scenarios if s not in SCENARIOS]:

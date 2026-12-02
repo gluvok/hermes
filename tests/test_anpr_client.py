@@ -3,6 +3,7 @@ import unittest
 from unittest.mock import MagicMock, patch
 
 import requests
+from loguru import logger
 
 from src.integrations.anpr import (
     dispatch_anpr_batch,
@@ -93,10 +94,14 @@ class TestANPRClient(unittest.TestCase):
         mock_response.json.return_value = {"results": [{"plate": "KA01AB9999"}]}
         mock_post.return_value = mock_response
 
-        with self.assertLogs("src.integrations.anpr", level="INFO") as cm:
+        messages: list[str] = []
+        sink = logger.add(messages.append, level="INFO", format="{message}")
+        try:
             plate, _ = send_frame_to_anpr_server(b"fake-bytes")
-            self.assertEqual(plate, "KA01AB9999")
-            self.assertTrue(any("[ANPR] [Argus Response] Status 200" in msg for msg in cm.output))
+        finally:
+            logger.remove(sink)
+        self.assertEqual(plate, "KA01AB9999")
+        self.assertTrue(any("[ANPR] [Argus Response] Status 200" in msg for msg in messages))
 
     @patch("src.integrations.anpr.client.requests.post")
     def test_send_frame_timeout(self, mock_post):

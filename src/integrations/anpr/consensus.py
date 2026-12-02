@@ -2,11 +2,10 @@
 
 from __future__ import annotations
 
-import logging
 from collections import Counter
 from collections.abc import Sequence
 
-logger = logging.getLogger(__name__)
+from loguru import logger
 
 
 def get_highest_frequency_plate(plate_list: Sequence[str | None]) -> str:

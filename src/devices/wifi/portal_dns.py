@@ -1,13 +1,12 @@
 """portal_dns.py — Intercepts all DNS queries and resolves them to portal IP."""
 from __future__ import annotations
 
-import logging
 import socket
 import threading
 
-from src.devices.wifi.constants import DEFAULT_DNS_PORT, DEFAULT_GATEWAY_IP
+from loguru import logger
 
-logger = logging.getLogger(__name__)
+from src.devices.wifi.constants import DEFAULT_DNS_PORT, DEFAULT_GATEWAY_IP
 
 
 def _build_response(data: bytes, ip: str) -> bytes:
@@ -42,7 +41,7 @@ class CaptiveDNSServer:
         if not self._sock: return False
         self._thread = threading.Thread(target=self._serve, name="CaptiveDNS", daemon=True)
         self._thread.start()
-        logger.info("[DNS] Captive DNS responder active on UDP :%d (queries -> %s)", self.port, self.ip)
+        logger.info(f"[DNS] Captive DNS responder active on UDP :{self.port} (queries -> {self.ip})")
         return True
 
     def _serve(self) -> None:

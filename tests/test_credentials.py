@@ -79,3 +79,12 @@ def test_deploy_env_text_requires_and_escapes_secrets(monkeypatch):
     monkeypatch.delenv("HERMES_HOTSPOT_PASS")
     with pytest.raises(SystemExit):
         deploy.secrets_env_text()
+
+
+def test_a_wifi_password_left_in_runtime_config_by_an_older_build_is_scrubbed(tmp_path):
+    from src.config.store import load_overrides, set_override
+
+    db = str(tmp_path / "hermes.db")
+    set_override("wifi_ssid", "Plant_5G", db)
+    set_override("wifi_password", "old-plaintext", db)
+    assert load_overrides(db) == {"wifi_ssid": "Plant_5G"}

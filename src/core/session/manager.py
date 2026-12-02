@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import logging
 import threading
 import time
 import uuid
@@ -10,14 +9,13 @@ from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 
 import requests
+from loguru import logger
 
 from src.config.constants import ANPR_WORKERS, POST_STABILITY_DURATION
 from src.core.session.anpr_sampling import AnprSampling
 from src.core.session.fleet_capture import FleetCapture
 from src.core.session.packaging import Packaging
 from src.core.session.state import SessionPhase
-
-logger = logging.getLogger(__name__)
 
 
 class WeighbridgeSessionManager(AnprSampling, FleetCapture, Packaging):

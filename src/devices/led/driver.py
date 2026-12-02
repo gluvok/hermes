@@ -2,10 +2,10 @@
 from __future__ import annotations
 
 import glob
-import logging
 import os
 from typing import Any
 
+from loguru import logger
 from periphery import GPIO, GPIOError
 
 from src.config.constants import (
@@ -15,8 +15,6 @@ from src.config.constants import (
     DEFAULT_LED_PIN_RED,
 )
 
-logger = logging.getLogger(__name__)
-
 
 def _open_gpio(pin: int) -> Any:
     for chip in ("/dev/gpiochip4", "/dev/gpiochip0") + tuple(sorted(glob.glob("/dev/gpiochip*"), reverse=True)):
@@ -24,7 +22,7 @@ def _open_gpio(pin: int) -> Any:
             try:
                 return GPIO(chip, pin, "out")
             except (GPIOError, LookupError, OSError):
-                logger.debug("Failed opening GPIO %d on chip %s", pin, chip)
+                logger.debug(f"Failed opening GPIO {pin} on chip {chip}")
     return GPIO(pin, "out")
 
 
@@ -48,7 +46,7 @@ class LEDHardwareDriver:
             self.pins = {"r": _open_gpio(self.red_pin), "g": _open_gpio(self.green_pin), "b": _open_gpio(self.blue_pin)}
         except (GPIOError, LookupError, OSError) as err:
             self.is_mock = True
-            logger.info("[LED Driver] Native GPIO unavailable (%s). Running in mock mode.", err)
+            logger.info(f"[LED Driver] Native GPIO unavailable ({err}). Running in mock mode.")
 
     def set_rgb(self, red: int, green: int, blue: int) -> None:
         self.current_values = (red, green, blue)
@@ -62,5 +60,5 @@ class LEDHardwareDriver:
             try:
                 pin.close()
             except (GPIOError, OSError) as err:
-                logger.debug("Error closing pin: %s", err)
+                logger.debug(f"Error closing pin: {err}")
         self.pins.clear()

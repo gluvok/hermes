@@ -69,8 +69,8 @@ def record_weighment_result(
             _error_counts[status_code] = _error_counts.get(status_code, 0) + 1
 
 
-def record_error_event(error_code: str, message: str = "") -> None:
-    """Explicitly increments live occurrence count for a system error code."""
+def record_error_event(error_code: str) -> None:
+    """Increments the live occurrence count of a system error code."""
     with _live_lock:
         _error_counts[error_code] = _error_counts.get(error_code, 0) + 1
 
@@ -133,7 +133,7 @@ def get_system_events() -> list[dict[str, str]]:
 
 
 def reset_telemetry() -> None:
-    """Resets in-memory telemetry buffers (useful for testing and reset flows)."""
+    """Resets in-memory telemetry buffers."""
     global _unsent_weighments, _outbox_pending, _cloud_auth_failures
     with _events_lock:
         _system_events.clear()

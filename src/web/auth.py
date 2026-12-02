@@ -83,6 +83,6 @@ def admin_required(func: Callable[..., Any]) -> Callable[..., Any]:
 
 
 def reset_auth_state() -> None:
-    """Resets the failed-attempt counter (useful for testing)."""
+    """Resets the failed-attempt counter."""
     with _login_lock:
         _failed_login_attempts.clear()

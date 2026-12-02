@@ -1,73 +1,44 @@
-"""test_logger.py — Unit Tests for Terminal ANSI Colored Formatter."""
+"""test_logger.py — Loguru console format: ANSI colours, ANPR highlighting, stdlib routing."""
 
 from __future__ import annotations
 
 import logging
-import unittest
 
-from src.core.logger import ColoredFormatter, setup_colored_logging
+import pytest
+from loguru import logger
 
+from src.logger import setup_logging
 
-class TestColoredFormatter(unittest.TestCase):
-    def setUp(self):
-        self.formatter = ColoredFormatter()
-        self._orig_level = logging.getLogger().level
-        self._orig_handlers = list(logging.getLogger().handlers)
-
-    def tearDown(self):
-        root = logging.getLogger()
-        root.setLevel(self._orig_level)
-        root.handlers = self._orig_handlers
-
-    def test_format_info_level_contains_ansi_colors(self):
-        record = logging.LogRecord(
-            name="test",
-            level=logging.INFO,
-            pathname="test.py",
-            lineno=10,
-            msg="System started successfully",
-            args=(),
-            exc_info=None,
-        )
-        formatted = self.formatter.format(record)
-        self.assertIn("INFO", formatted)
-        self.assertIn("\033[", formatted)
-        self.assertIn("System started successfully", formatted)
-
-    def test_format_anpr_plate_detected_highlighted_green(self):
-        record = logging.LogRecord(
-            name="src.integrations.anpr",
-            level=logging.INFO,
-            pathname="anpr.py",
-            lineno=50,
-            msg="[ANPR] Camera 1: Plate detected: 'MH12AB1234'",
-            args=(),
-            exc_info=None,
-        )
-        formatted = self.formatter.format(record)
-        self.assertIn("MH12AB1234", formatted)
-        self.assertIn("\033[32m", formatted)
-
-    def test_format_anpr_no_plate_highlighted_yellow(self):
-        record = logging.LogRecord(
-            name="src.integrations.anpr",
-            level=logging.INFO,
-            pathname="anpr.py",
-            lineno=50,
-            msg="[ANPR] Camera 1: No plate detected",
-            args=(),
-            exc_info=None,
-        )
-        formatted = self.formatter.format(record)
-        self.assertIn("No plate detected", formatted)
-        self.assertIn("\033[33m", formatted)
-
-    def test_setup_colored_logging_configures_root_logger(self):
-        setup_colored_logging(level=logging.DEBUG)
-        root = logging.getLogger()
-        self.assertEqual(root.level, logging.DEBUG)
-        self.assertTrue(any(isinstance(h.formatter, ColoredFormatter) for h in root.handlers))
+pytestmark = pytest.mark.usefixtures("restore_logging")
 
 
-if __name__ == "__main__":
-    unittest.main()
+def test_info_line_has_level_message_and_ansi_colours(capsys):
+    setup_logging(level="DEBUG")  # in the test body: it binds the stdout capsys has in place now
+    logger.info("System started successfully")
+    out = capsys.readouterr().out
+    assert "INFO" in out and "System started successfully" in out and "\033[" in out
+
+
+def test_anpr_plate_detected_is_highlighted_green(capsys):
+    setup_logging(level="DEBUG")  # in the test body: it binds the stdout capsys has in place now
+    logger.info("[ANPR] Camera 1: Plate detected: 'MH12AB1234'")
+    assert "\033[32m" in capsys.readouterr().out
+
+
+def test_anpr_no_plate_is_highlighted_yellow(capsys):
+    setup_logging(level="DEBUG")  # in the test body: it binds the stdout capsys has in place now
+    logger.info("[ANPR] Camera 1: No plate detected")
+    assert "\033[33m" in capsys.readouterr().out
+
+
+def test_angle_brackets_in_a_message_are_printed_not_parsed_as_markup(capsys):
+    setup_logging(level="DEBUG")  # in the test body: it binds the stdout capsys has in place now
+    logger.info("[ANPR] Plate='<red>X</red>' {not a field}")
+    assert "<red>X</red>" in capsys.readouterr().out
+
+
+def test_stdlib_records_are_routed_to_loguru(capsys):
+    setup_logging(level="DEBUG")  # in the test body: it binds the stdout capsys has in place now
+    logging.getLogger("werkzeug").warning("from the stdlib")
+    out = capsys.readouterr().out
+    assert "WARNING" in out and "from the stdlib" in out

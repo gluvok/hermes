@@ -2,8 +2,9 @@
 from __future__ import annotations
 
 import http.server
-import logging
 import threading
+
+from loguru import logger
 
 from src.devices.wifi.constants import DEFAULT_DNS_PORT, DEFAULT_PORTAL_PORT
 from src.devices.wifi.portal_handlers import CaptivePortalHandler
@@ -12,8 +13,6 @@ from src.devices.wifi.portal_redirect import (
     setup_port_forwarding,
     teardown_port_forwarding,
 )
-
-logger = logging.getLogger(__name__)
 
 
 class PortalThreadingHTTPServer(http.server.ThreadingHTTPServer):
@@ -42,14 +41,14 @@ class CaptiveHTTPServer:
                 self._server = PortalThreadingHTTPServer(("0.0.0.0", 8088), CaptivePortalHandler)
                 self.port = 8088
             except OSError as e:
-                logger.error("Failed binding fallback port 8088: %s", e)
+                logger.error(f"Failed binding fallback port 8088: {e}")
                 return False
 
         self._redirected = setup_port_forwarding(self.iface, self.port, self.dns_port)
         self._thread = threading.Thread(target=self._server.serve_forever, name="CaptiveHTTP", daemon=True)
         self._thread.start()
         url = "http://10.42.0.1" if (self.port == 80 or self._redirected) else f"http://10.42.0.1:{self.port}"
-        logger.info("[WiFi] Captive HTTP portal active at %s (iptables redirect=%s)", url, self._redirected)
+        logger.info(f"[WiFi] Captive HTTP portal active at {url} (iptables redirect={self._redirected})")
         return True
 
     def stop(self) -> None:

@@ -8,17 +8,16 @@ One transmission per session; resets only when weight returns to zero.
 
 from __future__ import annotations
 
-import logging
 import threading
 import time
 import uuid
 from enum import Enum
 from typing import Any
 
+from loguru import logger
+
 from src.config import config
 from src.core.session import session_manager
-
-logger = logging.getLogger(__name__)
 
 
 class ScaleState(Enum):
@@ -61,16 +60,19 @@ class ScaleStabilityMachine:
         with self._lock:
             if self.state != ScaleState.SCALE_IDLE:
                 logger.warning("[Scale] Wi-Fi lost. Immediately aborting active weighment session.")
-                self._reset_candidate_state()
-                session_manager.reset_session()
-                from src.devices import led_controller
-                led_controller.set_idle()
+                self._close_session()
 
     def _reset_candidate_state(self):
         self.state = ScaleState.SCALE_IDLE
         self._current_stable_candidate = 0.0
         self._candidate_start_time = 0.0
         self._mid_stability_triggered = False
+
+    def _close_session(self) -> None:
+        self._reset_candidate_state()
+        session_manager.reset_session()
+        from src.devices import led_controller
+        led_controller.set_idle()
 
     def _log_weight_change(self, parsed_weight: float):
         if abs(parsed_weight - self._last_printed_weight) >= 0.1:
@@ -81,28 +83,14 @@ class ScaleStabilityMachine:
             self._last_printed_weight = parsed_weight
 
     def _handle_zero_or_subthreshold(self, parsed_weight: float) -> bool:
-        if parsed_weight <= 0.0:
-            if self.state != ScaleState.SCALE_IDLE:
-                logger.info(
-                    "[Scale Session] Weight returned to zero. "
-                    "Session closed. Ready for next weighing."
-                )
-                self._reset_candidate_state()
-                session_manager.reset_session()
-                from src.devices import led_controller
-                led_controller.set_idle()
-            return True
-
-        if parsed_weight < config.weight_threshold:
-            was_active = self.state != ScaleState.SCALE_IDLE
-            self._reset_candidate_state()
-            session_manager.reset_session()
-            if was_active:
-                from src.devices import led_controller
-                led_controller.set_idle()
-            return True
-
-        return False
+        """Closes the session once the weight is zero or under the threshold; True when it was."""
+        if parsed_weight > 0.0 and parsed_weight >= config.weight_threshold:
+            return False
+        if self.state != ScaleState.SCALE_IDLE:
+            if parsed_weight <= 0.0:
+                logger.info("[Scale Session] Weight returned to zero. Session closed. Ready for next weighing.")
+            self._close_session()
+        return True
 
     def _evaluate_stability_window(self, parsed_weight: float, now: float):
         duration = config.stability_duration
@@ -226,30 +214,14 @@ class ScaleStabilityMachine:
         else:
             record_unsent_weighment()  # queue off, or a rejected entry whose replay can never succeed
 
-    def reset(self):
-        """Manually reset the state machine."""
-        with self._lock:
-            self.state = ScaleState.SCALE_IDLE
-            self.last_weight = 0.0
-            self._current_stable_candidate = 0.0
-            self._candidate_start_time = 0.0
-            self._last_printed_weight = -9999.0
-            session_manager.reset_session()
-            from src.devices import led_controller
-            led_controller.set_idle()
-
-
-# Module-level singleton
 scale_state_machine = ScaleStabilityMachine()
 
 
 def process_new_weight(weight: float):
-    """Convenience function used by scale driver."""
     scale_state_machine.process_new_weight(weight)
 
 
 def get_scale_state() -> ScaleState:
-    """Expose current state."""
     return scale_state_machine.state
 
 

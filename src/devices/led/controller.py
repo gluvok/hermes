@@ -2,15 +2,14 @@
 
 from __future__ import annotations
 
-import logging
 import threading
 import time
+
+from loguru import logger
 
 from src.config import config
 from src.devices.led.colors import LEDColor
 from src.devices.led.driver import LEDHardwareDriver
-
-logger = logging.getLogger(__name__)
 
 
 class RGBLedController:

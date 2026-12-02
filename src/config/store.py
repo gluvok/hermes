@@ -26,6 +26,8 @@ def init_config_table(db_path: str | None = None) -> None:
         os.makedirs(os.path.dirname(path), exist_ok=True)
     with _lock, closing(sqlite3.connect(path)) as conn, conn:
         conn.execute("CREATE TABLE IF NOT EXISTS runtime_config (key TEXT PRIMARY KEY, val TEXT);")
+        # Older builds kept a plaintext copy of the Wi-Fi password here; the vault is its only home now.
+        conn.execute("DELETE FROM runtime_config WHERE key = 'wifi_password'")
 
 
 def load_overrides(db_path: str | None = None) -> dict[str, Any]:

@@ -3,17 +3,16 @@
 from __future__ import annotations
 
 import concurrent.futures
-import logging
 import time
 from collections import Counter
 from typing import Any
+
+from loguru import logger
 
 from src.core.session.state import BoxCandidate, SessionSnapshot, SessionState
 from src.core.telemetry import record_system_event, record_weighment_result
 from src.integrations.anpr import get_highest_frequency_plate
 from src.services.image_compressor import compress_image_bytes, crop_image_bytes
-
-logger = logging.getLogger(__name__)
 
 
 class Packaging(SessionState):

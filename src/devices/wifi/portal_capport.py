@@ -1,13 +1,13 @@
 """capport.py — Configures NetworkManager dnsmasq for DHCP Option 114 and wildcard DNS."""
 from __future__ import annotations
 
-import logging
 import subprocess
 from pathlib import Path
 
+from loguru import logger
+
 from src.devices.wifi.runner import SIMULATION_STATE, sudo_prefix
 
-logger = logging.getLogger(__name__)
 NM_DNSMASQ_DIR = Path("/etc/NetworkManager/dnsmasq-shared.d")
 NM_CAPPORT_FILE = NM_DNSMASQ_DIR / "hermes-captive.conf"
 
@@ -22,7 +22,7 @@ def setup_nm_capport_config(gateway_ip: str = "10.42.0.1", http_port: int = 80) 
         try:
             NM_DNSMASQ_DIR.mkdir(parents=True, exist_ok=True)
             NM_CAPPORT_FILE.write_text(content, encoding="utf-8")
-            logger.info("[Capport] Installed DHCP Option 114 in %s", NM_CAPPORT_FILE)
+            logger.info(f"[Capport] Installed DHCP Option 114 in {NM_CAPPORT_FILE}")
             return True
         except OSError: pass
         pfx = sudo_prefix()
@@ -30,10 +30,10 @@ def setup_nm_capport_config(gateway_ip: str = "10.42.0.1", http_port: int = 80) 
         cmd = pfx + ["tee", str(NM_CAPPORT_FILE)]
         proc = subprocess.run(cmd, input=content.encode("utf-8"), capture_output=True, check=False)
         if proc.returncode == 0:
-            logger.info("[Capport] Installed DHCP Option 114 in %s", NM_CAPPORT_FILE)
+            logger.info(f"[Capport] Installed DHCP Option 114 in {NM_CAPPORT_FILE}")
             return True
     except (subprocess.SubprocessError, OSError) as e:
-        logger.warning("[Capport] Unable to configure %s: %s", NM_CAPPORT_FILE, e)
+        logger.warning(f"[Capport] Unable to configure {NM_CAPPORT_FILE}: {e}")
     return False
 
 

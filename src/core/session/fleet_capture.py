@@ -2,16 +2,14 @@
 
 from __future__ import annotations
 
-import logging
 import threading
 
 import requests
+from loguru import logger
 
 from src.core.session.state import SessionPhase, SessionState
 from src.devices.camera import capture_all_camera_snapshots
 from src.services.image_compressor import compress_image_bytes
-
-logger = logging.getLogger(__name__)
 
 
 class FleetCapture(SessionState):

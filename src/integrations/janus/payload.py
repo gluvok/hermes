@@ -2,12 +2,11 @@
 
 from __future__ import annotations
 
-import logging
 from typing import Any
 
-from src.config.constants import CLOUD_MAX_IMAGE_BYTES, CLOUD_MAX_IMAGES
+from loguru import logger
 
-logger = logging.getLogger(__name__)
+from src.config.constants import CLOUD_MAX_IMAGE_BYTES, CLOUD_MAX_IMAGES
 
 _NO_PLATE_VALUES = ("UNKNOWN_PLATE", "UNKNOWN", "NONE", "NULL", "SUCCESS")
 

@@ -8,6 +8,7 @@ from unittest.mock import patch
 from urllib.parse import quote
 
 from src.config import config
+from src.core import wifi_vault
 from src.core.telemetry import reset_telemetry
 from src.web import auth
 from src.web.app import create_app
@@ -190,7 +191,7 @@ class TestFlaskDiagnosticsApp(unittest.TestCase):
         data = res.get_json()
         self.assertTrue(data.get("success"))
         self.assertEqual(config.wifi_ssid, "TestRouter_5G")
-        self.assertEqual(config.wifi_password, "SecretPassword123")
+        self.assertEqual(wifi_vault.get_wifi_password("TestRouter_5G"), "SecretPassword123")
 
     def test_post_api_wifi_saves_to_vault_and_allows_reconnect_without_password(self):
         # 1. Save network with password
@@ -220,7 +221,7 @@ class TestFlaskDiagnosticsApp(unittest.TestCase):
             content_type="application/json",
         )
         self.assertEqual(reconnect_res.status_code, 200)
-        self.assertEqual(config.wifi_password, "VaultSecret999")
+        self.assertEqual(wifi_vault.get_wifi_password("Vault_Net"), "VaultSecret999")
 
     def test_delete_saved_wifi_network(self):
         # Seed network
@@ -269,7 +270,7 @@ class TestFlaskDiagnosticsApp(unittest.TestCase):
         data = res.get_json()
         self.assertTrue(data.get("success"))
         self.assertEqual(config.wifi_ssid, "")
-        self.assertEqual(config.wifi_password, "")
+        self.assertEqual(wifi_vault.get_saved_wifi_networks(), [])
 
     def test_get_api_config_excludes_credentials(self):
         res = self.client.get(

@@ -2,18 +2,16 @@
 
 from __future__ import annotations
 
-import logging
 from typing import Any
 
 from flask import jsonify, request
+from loguru import logger
 
 from src.config import config
 from src.core.telemetry import record_system_event
 from src.web.auth import admin_required
 from src.web.blueprints.api.blueprint import api_bp
 from src.web.validation import validate_config_payload
-
-logger = logging.getLogger(__name__)
 
 
 def _apply_uart_config_changes(

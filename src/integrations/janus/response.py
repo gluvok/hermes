@@ -2,9 +2,8 @@
 
 from __future__ import annotations
 
-import logging
-
 import requests
+from loguru import logger
 
 from src.core.telemetry import (
     record_cloud_auth,
@@ -12,13 +11,11 @@ from src.core.telemetry import (
     record_system_event,
 )
 
-logger = logging.getLogger(__name__)
-
 
 def record_cloud_event(event_type: str, message: str, is_error: bool = False) -> None:
-    """Safely logs system and error events to the core telemetry store."""
+    """Logs an event to telemetry; an error is also counted under its event type."""
     if is_error:
-        record_error_event(event_type, message)
+        record_error_event(event_type)
         record_system_event("CLOUD", f"Upload error ({event_type}): {message}")
     else:
         record_system_event(event_type, message)

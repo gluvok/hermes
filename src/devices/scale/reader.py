@@ -2,11 +2,11 @@
 
 from __future__ import annotations
 
-import logging
 import threading
 import time
 
 import serial
+from loguru import logger
 
 from src.config import config as app_config
 from src.config.constants import (
@@ -16,8 +16,6 @@ from src.config.constants import (
     SCALE_TIMEOUT,
 )
 from src.devices.scale.parser import extract_weight
-
-logger = logging.getLogger(__name__)
 
 
 def get_current_serial_port() -> str:

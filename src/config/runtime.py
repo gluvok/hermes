@@ -44,14 +44,7 @@ class RuntimeConfig:
                     set_override("anpr_camera_urls", [val], self.db_path)
             self.reload()
 
-    def update_wifi(self, ssid: str, password: str) -> None:
+    def update_wifi(self, ssid: str) -> None:
         with self._lock:
             set_override("wifi_ssid", ssid, self.db_path)
-            set_override("wifi_password", password, self.db_path)
-            self.reload()
-
-    def clear_wifi(self) -> None:
-        with self._lock:
-            set_override("wifi_ssid", "", self.db_path)
-            set_override("wifi_password", "", self.db_path)
             self.reload()

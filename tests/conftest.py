@@ -1,12 +1,15 @@
 """conftest.py — Global pytest fixtures for hardware and service cleanup."""
 from __future__ import annotations
 
+import logging
 import os
+import sys
 from collections.abc import Generator
 from pathlib import Path
 
 import decouple
 import pytest
+from loguru import logger
 
 # Tests read settings from the process environment only, never from the developer's .env.
 decouple.config.config = decouple.Config(decouple.RepositoryEmpty())
@@ -22,6 +25,26 @@ from src.devices.scale import get_uart_reader
 from src.devices.wifi.hotspot import stop_hotspot
 from src.devices.wifi.portal_service import portal_service
 from src.devices.wifi.watchdog import stop_wifi_watchdog
+
+
+@pytest.fixture
+def caplog(caplog: pytest.LogCaptureFixture) -> Generator[pytest.LogCaptureFixture]:
+    """pytest's caplog only hears stdlib logging; add a loguru sink that feeds it too."""
+    sink = logger.add(caplog.handler, format="{message}", level=0, filter=lambda r: r["level"].no >= caplog.handler.level)
+    yield caplog
+    logger.remove(sink)
+
+
+@pytest.fixture
+def restore_logging() -> Generator[None]:
+    """For tests that call setup_logging(): put loguru's default stderr sink back afterwards.
+
+    Otherwise later log lines go to a stdout capture pytest has already closed.
+    """
+    yield
+    logger.remove()
+    logger.add(sys.stderr)
+    logging.basicConfig(handlers=[], force=True)
 
 
 @pytest.fixture(autouse=True)

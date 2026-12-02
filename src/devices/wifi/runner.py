@@ -1,16 +1,15 @@
 """runner.py — Serialized nmcli subprocess execution with simulation mode."""
 from __future__ import annotations
 
-import logging
 import os
 import shutil
 import subprocess
 from pathlib import Path
 from typing import Any
 
-from src.devices.wifi.activity import nmcli_lock
+from loguru import logger
 
-logger = logging.getLogger(__name__)
+from src.devices.wifi.activity import nmcli_lock
 
 SIMULATION_STATE: dict[str, Any] = {
     "enabled": False,
@@ -48,7 +47,7 @@ def run_nmcli(args: list[str], timeout: float = 15.0, warn: bool = True) -> tupl
             res = subprocess.run(sudo_prefix() + ["nmcli"] + args, capture_output=True, text=True, timeout=timeout, check=False)
             out = (res.stdout or res.stderr).strip()
             if res.returncode != 0 and warn:
-                logger.warning("nmcli error (%d): %s", res.returncode, out)
+                logger.warning(f"nmcli error ({res.returncode}): {out}")
             return res.returncode, out
         except subprocess.TimeoutExpired:
             return 124, "nmcli command timed out"
