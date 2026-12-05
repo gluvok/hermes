@@ -30,12 +30,55 @@ function showAdminLoginModal(tabId) {
     `;
   }
   overlay.classList.remove("hidden");
+  const backdrop = document.getElementById("admin-login-backdrop");
+  const card = document.getElementById("admin-login-card");
+  if (card && window.HermesMotion) {
+    HermesMotion.springTo("admin-modal", {
+      from: 0,
+      to: 1,
+      dampingRatio: 1.0,
+      response: 0.32,
+      precision: 0.01,
+      onUpdate: (v) => {
+        if (backdrop) backdrop.style.opacity = String(v);
+        card.style.opacity = String(v);
+        card.style.transform = `scale(${0.94 + 0.06 * v})`;
+      },
+    });
+  } else {
+    if (backdrop) backdrop.style.opacity = "1";
+    if (card) {
+      card.style.opacity = "1";
+      card.style.transform = "scale(1)";
+    }
+  }
   lucide.createIcons();
 }
 
 function hideAdminLoginModal() {
   const overlay = document.getElementById("admin-login-overlay");
-  if (overlay) overlay.classList.add("hidden");
+  if (!overlay || overlay.classList.contains("hidden")) return;
+  const backdrop = document.getElementById("admin-login-backdrop");
+  const card = document.getElementById("admin-login-card");
+  if (card && window.HermesMotion) {
+    HermesMotion.springTo("admin-modal", {
+      from: 1,
+      to: 0,
+      dampingRatio: 1.0,
+      response: 0.24,
+      precision: 0.01,
+      onUpdate: (v) => {
+        if (backdrop) backdrop.style.opacity = String(v);
+        card.style.opacity = String(v);
+        card.style.transform = `scale(${0.94 + 0.06 * v})`;
+      },
+      onComplete: () => {
+        overlay.classList.add("hidden");
+      },
+    });
+  } else {
+    overlay.classList.add("hidden");
+  }
 }
 
 function unlockAdminPanels() {
@@ -95,14 +138,17 @@ async function performLogin(password, errorEl, btn) {
       adminAuth = candidate;
       sessionStorage.setItem('hermes_admin', adminAuth);
       if (errorEl) errorEl.classList.add('hidden');
+      if (window.HermesMotion) HermesMotion.haptic('success');
       unlockAdminPanels();
     } else {
+      if (window.HermesMotion) HermesMotion.haptic('error');
       if (errorEl) {
         errorEl.classList.remove('hidden');
         errorEl.innerHTML = `<strong>Login Failed:</strong> ${escapeHtml(resp.error || 'Invalid credentials')}`;
       }
     }
   } catch (err) {
+    if (window.HermesMotion) HermesMotion.haptic('error');
     if (errorEl) {
       errorEl.classList.remove('hidden');
       errorEl.textContent = 'Error: ' + err.message;

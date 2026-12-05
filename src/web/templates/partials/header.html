@@ -1,9 +1,9 @@
     <!-- Top Header Navigation Bar (Breadcrumb & Live Status) -->
-    <header class="h-16 px-4 sm:px-6 flex items-center justify-between border-b border-border bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60 sticky top-0 z-30">
+    <header id="top-header" class="glass-chrome h-16 px-4 sm:px-6 flex items-center justify-between sticky top-0 z-30 transition-shadow duration-200">
       
       <!-- Left: Mobile Toggle, Desktop Separator & Breadcrumbs -->
       <div class="flex items-center gap-3">
-        <button onclick="toggleMobileSidebar()" class="p-2 rounded-lg hover:bg-secondary text-muted-foreground hover:text-foreground transition lg:hidden">
+        <button onclick="toggleMobileSidebar()" aria-label="Toggle navigation sidebar" class="tactile-press p-2 rounded-lg hover:bg-secondary text-muted-foreground hover:text-foreground lg:hidden">
           <i data-lucide="panel-left" class="w-5 h-5"></i>
         </button>
         <div class="hidden lg:flex items-center gap-2 text-xs font-medium text-muted-foreground">
@@ -15,12 +15,12 @@
 
       <!-- Right: Status Indicators & Quick Actions -->
       <div class="flex items-center gap-2.5">
-        <div id="live-indicator" class="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-secondary/70 border border-border text-xs font-medium text-emerald-400">
+        <div id="live-indicator" class="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-secondary/70 border border-border text-xs font-medium text-emerald-400 tabular-nums">
           <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
           <span id="network-ip-display">Connecting...</span>
         </div>
-        <span id="hotspot-badge" class="hidden px-2 py-1 rounded-md text-xs font-semibold bg-amber-500/10 text-amber-300 border border-amber-500/20">Hotspot: 10.42.0.1</span>
-        <button onclick="fetchStatus()" class="p-2 rounded-lg border border-border bg-secondary/50 hover:bg-secondary text-muted-foreground hover:text-foreground transition">
+        <span id="hotspot-badge" class="hidden px-2 py-1 rounded-md text-xs font-semibold bg-amber-500/10 text-amber-300 border border-amber-500/20 tabular-nums">Hotspot: 10.42.0.1</span>
+        <button onclick="fetchStatus()" aria-label="Refresh status" class="tactile-press p-2 rounded-lg border border-border bg-secondary/50 hover:bg-secondary text-muted-foreground hover:text-foreground">
           <i id="refresh-icon" data-lucide="refresh-cw" class="w-4 h-4"></i>
         </button>
       </div>

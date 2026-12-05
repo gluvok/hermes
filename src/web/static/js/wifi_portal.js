@@ -9,8 +9,30 @@ function checkAuth() {
 }
 
 function unlockAdmin() {
-  document.getElementById('admin-login-overlay').classList.add('hidden');
-  document.getElementById('wifi-panel').classList.remove('panel-locked');
+  const overlay = document.getElementById('admin-login-overlay');
+  const card = overlay?.querySelector('.modal-card');
+  const panel = document.getElementById('wifi-panel');
+  if (panel) panel.classList.remove('panel-locked');
+
+  if (overlay && card && window.HermesMotion) {
+    HermesMotion.springTo('wifi-modal', {
+      from: 1,
+      to: 0,
+      dampingRatio: 1.0,
+      response: 0.26,
+      precision: 0.01,
+      onUpdate: (v) => {
+        overlay.style.opacity = String(v);
+        card.style.transform = `scale(${0.94 + 0.06 * v})`;
+      },
+      onComplete: () => {
+        overlay.classList.add('hidden');
+      },
+    });
+  } else if (overlay) {
+    overlay.classList.add('hidden');
+  }
+
   const badge = document.getElementById('auth-status-badge');
   badge.textContent = 'UNLOCKED';
   badge.style.color = '#34d399';
@@ -23,8 +45,27 @@ function unlockAdmin() {
 function lockAdmin() {
   adminAuth = '';
   sessionStorage.removeItem('hermes_admin');
-  document.getElementById('admin-login-overlay').classList.remove('hidden');
-  document.getElementById('wifi-panel').classList.add('panel-locked');
+  const overlay = document.getElementById('admin-login-overlay');
+  const card = overlay?.querySelector('.modal-card');
+  const panel = document.getElementById('wifi-panel');
+  if (panel) panel.classList.add('panel-locked');
+
+  if (overlay) {
+    overlay.classList.remove('hidden');
+    if (card && window.HermesMotion) {
+      HermesMotion.springTo('wifi-modal', {
+        from: 0,
+        to: 1,
+        dampingRatio: 1.0,
+        response: 0.32,
+        precision: 0.01,
+        onUpdate: (v) => {
+          overlay.style.opacity = String(v);
+          card.style.transform = `scale(${0.94 + 0.06 * v})`;
+        },
+      });
+    }
+  }
   const badge = document.getElementById('auth-status-badge');
   badge.textContent = 'LOCKED';
   badge.style.color = '#71717a';
@@ -48,12 +89,15 @@ async function handleLogin(e) {
     if (res.ok) {
       adminAuth = candidate;
       sessionStorage.setItem('hermes_admin', adminAuth);
+      if (window.HermesMotion) HermesMotion.haptic('success');
       unlockAdmin();
     } else {
+      if (window.HermesMotion) HermesMotion.haptic('error');
       err.classList.remove('hidden');
       err.textContent = data.error || 'Invalid credentials';
     }
   } catch (e) {
+    if (window.HermesMotion) HermesMotion.haptic('error');
     err.classList.remove('hidden');
     err.textContent = 'Connection error: ' + e.message;
   } finally {
@@ -180,9 +224,11 @@ async function connectWifi(e) {
     }
     const data = await res.json();
     if (data.success) {
+      if (window.HermesMotion) HermesMotion.haptic('success');
       alert.className = 'alert-box success';
       alert.textContent = data.message || `Successfully connected to '${ssid}'!`;
     } else {
+      if (window.HermesMotion) HermesMotion.haptic('error');
       alert.className = 'alert-box error';
       alert.textContent = data.message || 'Connection failed.';
     }

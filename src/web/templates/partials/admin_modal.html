@@ -2,8 +2,8 @@
       <!-- UNIFIED SUPERADMIN SECURITY MODAL (SHARED BY WI-FI & SYSTEM CONFIG)-->
       <!-- ══════════════════════════════════════════════════════════════════ -->
       <div id="admin-login-overlay" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4">
-        <div class="fixed inset-0 bg-black/75 backdrop-blur-md" onclick="switchTab('overview')"></div>
-        <div class="relative w-full max-w-sm rounded-xl border border-border bg-card p-6 shadow-2xl space-y-6">
+        <div id="admin-login-backdrop" class="fixed inset-0 bg-black/75 backdrop-blur-md" style="opacity: 0;" onclick="switchTab('overview')"></div>
+        <div id="admin-login-card" class="glass-modal relative w-full max-w-sm rounded-xl p-6 space-y-6" style="opacity: 0; transform: scale(0.94);">
           <div class="flex flex-col items-center text-center space-y-3">
             <div id="admin-logo-box" class="w-12 h-12 rounded-xl bg-zinc-900 border border-zinc-800 flex items-center justify-center shadow-sm">
               <svg id="admin-logo-svg" viewBox="0 0 200 200" fill="none" xmlns="http://www.w3.org/2000/svg" class="w-8 h-8">
@@ -31,7 +31,7 @@
               </div>
             </div>
             <div id="admin-login-error" class="hidden p-3 rounded-lg bg-destructive/10 border border-destructive/20 text-destructive text-xs"></div>
-            <button type="submit" id="admin-login-btn" class="w-full py-2.5 rounded-lg bg-primary text-primary-foreground font-semibold text-xs hover:bg-primary/90 transition shadow-sm">
+            <button type="submit" id="admin-login-btn" class="tactile-press w-full py-2.5 rounded-lg bg-primary text-primary-foreground font-semibold text-xs hover:bg-primary/90 shadow-sm">
               Sign In
             </button>
           </form>

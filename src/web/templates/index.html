@@ -38,7 +38,7 @@
     {% include 'partials/header.html' %}
 
     <!-- Main Views Container -->
-    <main class="flex-1 p-4 sm:p-6 lg:p-8 overflow-y-auto custom-scrollbar space-y-6">
+    <main id="main-scroll-area" class="flex-1 p-4 sm:p-6 lg:p-8 overflow-y-auto custom-scrollbar space-y-6">
 
       {% include 'partials/admin_modal.html' %}
       {% include 'partials/views/overview.html' %}
@@ -55,6 +55,7 @@
 
   </div>
 
+  <script src="{{ url_for('static', filename='js/motion.js') }}"></script>
   <script src="{{ url_for('static', filename='js/state.js') }}"></script>
   <script src="{{ url_for('static', filename='js/nav.js') }}"></script>
   <script src="{{ url_for('static', filename='js/auth.js') }}"></script>

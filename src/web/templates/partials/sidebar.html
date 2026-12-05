@@ -1,10 +1,11 @@
-  <!-- Mobile Sidebar Overlay Backdrop -->
-  <div id="sidebar-backdrop" onclick="toggleMobileSidebar()" class="fixed inset-0 z-40 bg-black/60 backdrop-blur-sm hidden lg:hidden"></div>
+  <!-- Mobile Sidebar Overlay Backdrop & Left-Edge Swipe Zone -->
+  <div id="sidebar-edge-zone" class="fixed inset-y-0 left-0 w-5 z-30 lg:hidden" style="touch-action: pan-y;"></div>
+  <div id="sidebar-backdrop" onclick="closeMobileSidebar()" class="fixed inset-0 z-40 bg-black/60 backdrop-blur-sm hidden lg:hidden" style="opacity: 0;"></div>
 
   <!-- ══════════════════════════════════════════════════════════════════════ -->
   <!-- SIDEBAR NAVIGATION COMPONENT                                           -->
   <!-- ══════════════════════════════════════════════════════════════════════ -->
-  <aside id="main-sidebar" class="sidebar-transition fixed lg:sticky top-0 z-50 h-screen w-64 flex flex-col justify-between border-r border-sidebar-border bg-sidebar text-sidebar-foreground -translate-x-full lg:translate-x-0 flex-shrink-0">
+  <aside id="main-sidebar" class="fixed lg:sticky top-0 z-50 h-screen w-64 flex flex-col justify-between border-r border-sidebar-border bg-sidebar text-sidebar-foreground -translate-x-full lg:translate-x-0 flex-shrink-0" style="touch-action: pan-y;">
     
     <!-- Top Area: Header & Navigation Menu -->
     <div class="flex flex-col flex-1 overflow-y-auto custom-scrollbar">
@@ -12,7 +13,7 @@
       <!-- Sidebar Header (App Branding / Workspace Switcher) -->
       <div class="h-16 px-4 flex items-center gap-3 border-b border-sidebar-border">
         <div class="w-9 h-9 rounded-xl bg-zinc-900 border border-zinc-700 flex items-center justify-center flex-shrink-0 shadow-sm">
-          <!-- Mini LUVOK Geometric Logo -->
+          <!-- Mini Janus Geometric Logo -->
           <svg viewBox="0 0 200 200" fill="none" xmlns="http://www.w3.org/2000/svg" class="w-6 h-6">
             <circle cx="100" cy="28" r="16" fill="#38bdf8"/>
             <path d="M100 50 L100 70" stroke="#38bdf8" stroke-width="12" stroke-linecap="round"/>
@@ -23,7 +24,7 @@
         </div>
         <div class="flex flex-col min-w-0 flex-1">
           <div class="flex items-center gap-1.5">
-            <span class="font-bold text-sm text-foreground truncate">LUVOK Hermes</span>
+            <span class="font-bold text-sm text-foreground truncate">Mesto Hermes</span>
             <span class="px-1.5 py-0.2 rounded text-xs font-semibold bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">v2.0</span>
           </div>
           <span class="text-xs text-muted-foreground truncate">Weighbridge Edge</span>
@@ -35,17 +36,17 @@
         
         <!-- Group 1: Platform -->
         <div class="space-y-1">
-          <div class="px-3 text-xs font-medium text-muted-foreground uppercase tracking-wider">Platform</div>
+          <div class="px-3 text-xs font-medium text-muted-foreground uppercase type-label">Platform</div>
           <nav class="space-y-1">
-            <button onclick="switchTab('overview')" id="nav-item-overview" class="w-full flex items-center gap-3 px-3 py-2 rounded-lg text-xs font-medium bg-sidebar-accent text-sidebar-accent-foreground transition">
+            <button onclick="switchTab('overview')" id="nav-item-overview" class="tactile-press w-full flex items-center gap-3 px-3 py-2 rounded-lg text-xs font-medium bg-sidebar-accent text-sidebar-accent-foreground">
               <i data-lucide="layout-dashboard" class="w-4 h-4 text-emerald-400"></i>
               <span>Overview</span>
             </button>
-            <button onclick="switchTab('scale')" id="nav-item-scale" class="w-full flex items-center gap-3 px-3 py-2 rounded-lg text-xs font-medium text-muted-foreground hover:bg-sidebar-accent/50 hover:text-foreground transition">
+            <button onclick="switchTab('scale')" id="nav-item-scale" class="tactile-press w-full flex items-center gap-3 px-3 py-2 rounded-lg text-xs font-medium text-muted-foreground hover:bg-sidebar-accent/50 hover:text-foreground">
               <i data-lucide="scale" class="w-4 h-4"></i>
               <span>Scale Indicator</span>
             </button>
-            <button onclick="switchTab('anpr')" id="nav-item-anpr" class="w-full flex items-center gap-3 px-3 py-2 rounded-lg text-xs font-medium text-muted-foreground hover:bg-sidebar-accent/50 hover:text-foreground transition">
+            <button onclick="switchTab('anpr')" id="nav-item-anpr" class="tactile-press w-full flex items-center gap-3 px-3 py-2 rounded-lg text-xs font-medium text-muted-foreground hover:bg-sidebar-accent/50 hover:text-foreground">
               <i data-lucide="camera" class="w-4 h-4"></i>
               <span>ANPR & Cameras</span>
             </button>
@@ -54,13 +55,13 @@
 
         <!-- Group 2: Communications -->
         <div class="space-y-1">
-          <div class="px-3 text-xs font-medium text-muted-foreground uppercase tracking-wider">Communications</div>
+          <div class="px-3 text-xs font-medium text-muted-foreground uppercase type-label">Communications</div>
           <nav class="space-y-1">
-            <button onclick="switchTab('cloud')" id="nav-item-cloud" class="w-full flex items-center gap-3 px-3 py-2 rounded-lg text-xs font-medium text-muted-foreground hover:bg-sidebar-accent/50 hover:text-foreground transition">
+            <button onclick="switchTab('cloud')" id="nav-item-cloud" class="tactile-press w-full flex items-center gap-3 px-3 py-2 rounded-lg text-xs font-medium text-muted-foreground hover:bg-sidebar-accent/50 hover:text-foreground">
               <i data-lucide="cloud-upload" class="w-4 h-4"></i>
               <span>Cloud Transfer</span>
             </button>
-            <button onclick="switchTab('telemetry')" id="nav-item-telemetry" class="w-full flex items-center gap-3 px-3 py-2 rounded-lg text-xs font-medium text-muted-foreground hover:bg-sidebar-accent/50 hover:text-foreground transition">
+            <button onclick="switchTab('telemetry')" id="nav-item-telemetry" class="tactile-press w-full flex items-center gap-3 px-3 py-2 rounded-lg text-xs font-medium text-muted-foreground hover:bg-sidebar-accent/50 hover:text-foreground">
               <i data-lucide="terminal" class="w-4 h-4"></i>
               <span>Telemetry Logs</span>
             </button>
@@ -69,14 +70,14 @@
 
         <!-- Group 3: System Administration -->
         <div class="space-y-1">
-          <div class="px-3 text-xs font-medium text-muted-foreground uppercase tracking-wider">Admin Panel</div>
+          <div class="px-3 text-xs font-medium text-muted-foreground uppercase type-label">Admin Panel</div>
           <nav class="space-y-1">
-            <button onclick="switchTab('config')" id="nav-item-config" class="w-full flex items-center gap-3 px-3 py-2 rounded-lg text-xs font-medium text-muted-foreground hover:bg-sidebar-accent/50 hover:text-foreground transition">
+            <button onclick="switchTab('config')" id="nav-item-config" class="tactile-press w-full flex items-center gap-3 px-3 py-2 rounded-lg text-xs font-medium text-muted-foreground hover:bg-sidebar-accent/50 hover:text-foreground">
               <i data-lucide="sliders-horizontal" class="w-4 h-4 text-amber-400"></i>
               <span>System Config</span>
               <span class="ml-auto flex h-1.5 w-1.5 rounded-full bg-amber-400" title="Superadmin Protected"></span>
             </button>
-            <button onclick="switchTab('wifi')" id="nav-item-wifi" class="w-full flex items-center gap-3 px-3 py-2 rounded-lg text-xs font-medium text-muted-foreground hover:bg-sidebar-accent/50 hover:text-foreground transition">
+            <button onclick="switchTab('wifi')" id="nav-item-wifi" class="tactile-press w-full flex items-center gap-3 px-3 py-2 rounded-lg text-xs font-medium text-muted-foreground hover:bg-sidebar-accent/50 hover:text-foreground">
               <i data-lucide="wifi" class="w-4 h-4 text-amber-400"></i>
               <span>Wi-Fi Setup</span>
               <span class="ml-auto flex h-1.5 w-1.5 rounded-full bg-amber-400" title="Superadmin Protected"></span>
