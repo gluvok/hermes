@@ -24,14 +24,10 @@ from src.web.blueprints.api.blueprint import api_bp
 
 
 def _check_argus_online(anpr_url: str) -> bool:
-    """Checks if Argus ANPR microservice is reachable via root or health endpoint."""
+    """Checks if the Argus ANPR microservice answers on its root endpoint."""
     base_url = anpr_url.replace("/recognize", "").rstrip("/") or "http://127.0.0.1:8000"
     try:
-        r = requests.get(f"{base_url}/", timeout=1.5)
-        if r.status_code == 200:
-            return True
-        r_health = requests.get(f"{base_url}/health", timeout=1.5)
-        return r_health.status_code == 200
+        return requests.get(f"{base_url}/", timeout=1.5).status_code == 200
     except requests.RequestException:
         return False
 

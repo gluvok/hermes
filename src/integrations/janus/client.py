@@ -20,7 +20,6 @@ from src.config.constants import (
 from src.integrations.janus.payload import (
     EMPTY_IMAGE_PART,
     build_multipart_files,
-    normalize_plate,
     package_to_entry,
 )
 from src.integrations.janus.response import parse_cloud_response, record_cloud_event
@@ -66,9 +65,8 @@ def _build_request(
     # One key per weighment: fallbacks, retries and outbox replays reuse it, so janus never double-counts.
     headers = {"x-api-key": str(config.device_key), "Idempotency-Key": idempotency_key or str(uuid.uuid7())}
     data = {"weight": str(round(weight, 3))}
-    safe_plate = normalize_plate(detected_vehicle_number)
-    if safe_plate != "NO_PLATE_DETECTED":  # no plate: omit vehicle_number so janus stores null
-        data["vehicle_number"] = safe_plate
+    if detected_vehicle_number != "NO_PLATE_DETECTED":  # no plate: omit vehicle_number so janus stores null
+        data["vehicle_number"] = detected_vehicle_number
     files, has_images = build_multipart_files(images)
     return headers, data, files, has_images
 
@@ -125,11 +123,10 @@ def transmit_entry_multipart(
     without one a fresh key is minted for this call.
     on_retry is called before each re-attempt (the cloud did not answer, or answered 408/429/5xx).
     """
-    safe_plate = normalize_plate(detected_vehicle_number)
     headers, data, files, has_images = _build_request(
         detected_vehicle_number, weight, images, idempotency_key
     )
-    logger.info(f"[Janus API] Transmitting multipart entry: Vehicle='{safe_plate}', Weight={weight:.3f} kg")
+    logger.info(f"[Janus API] Transmitting multipart entry: Vehicle='{detected_vehicle_number}', Weight={weight:.3f} kg")
 
     try:
         # Per-upload session: the retrying adapter is not shared across upload threads.
@@ -139,7 +136,7 @@ def transmit_entry_multipart(
             http.mount("https://", HTTPAdapter(max_retries=retry))
             http.mount("http://", HTTPAdapter(max_retries=retry))
             response = _post_with_fallbacks(http, headers, data, files, has_images)
-            return parse_cloud_response(response, safe_plate, weight)
+            return parse_cloud_response(response, detected_vehicle_number, weight)
 
     except requests.exceptions.ReadTimeout as e:
         err_msg = f"ReadTimeout: {e}"

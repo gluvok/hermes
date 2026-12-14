@@ -12,6 +12,7 @@ from src.integrations.anpr import (
     send_frame_to_anpr_server,
 )
 from src.integrations.anpr.parsing import _parse_vehicle_box
+from src.services.image_compressor import crop_box
 
 
 class TestANPRClient(unittest.TestCase):
@@ -84,18 +85,29 @@ class TestANPRClient(unittest.TestCase):
         self.assertEqual(status, "NO_PLATE_DETECTED")
 
     @patch("src.integrations.anpr.client.requests.post")
-    def test_send_frame_fallback_flat_json(self, mock_post):
+    def test_send_frame_reply_without_results_carries_no_reading(self, mock_post):
+        # Argus always answers {"results": [...]}; no other JSON shape is read.
         mock_response = MagicMock()
         mock_response.status_code = 200
-        mock_response.json.return_value = {
-            "plate": "MH12AB1234",
-            "confidence": 0.95,
-        }
+        mock_response.json.return_value = {"plate": "MH12AB1234", "vehicle_box": [5, 6, 70, 80]}
         mock_post.return_value = mock_response
 
-        plate, status = send_frame_to_anpr_server(b"fake-bytes")
-        self.assertEqual(plate, "MH12AB1234")
-        self.assertEqual(status, "SUCCESS")
+        meta: dict[str, object] = {}
+        plate, status = send_frame_to_anpr_server(b"fake-bytes", meta_out=meta)
+        self.assertIsNone(plate)
+        self.assertEqual(status, "NO_PLATE_DETECTED")
+        self.assertIsNone(meta["vehicle_box"])
+
+    @patch("src.integrations.anpr.client.requests.post")
+    def test_send_frame_cleans_the_plate_where_the_reply_is_read(self, mock_post):
+        # The only cleanup in Hermes: the session, the vote and the upload use this value as it is.
+        mock_post.return_value = MagicMock(
+            status_code=200, json=MagicMock(return_value={"results": [{"plate": " mh12ab1234 "}]})
+        )
+        self.assertEqual(send_frame_to_anpr_server(b"fake-bytes"), ("MH12AB1234", "SUCCESS"))
+
+        mock_post.return_value.json.return_value = {"results": [{"plate": "   "}]}
+        self.assertEqual(send_frame_to_anpr_server(b"fake-bytes"), (None, "NO_PLATE_DETECTED"))
 
     @patch("src.integrations.anpr.client.requests.post")
     def test_argus_response_is_logged(self, mock_post):
@@ -258,14 +270,14 @@ class TestANPRClient(unittest.TestCase):
         winner = get_highest_frequency_plate([])
         self.assertEqual(winner, "NO_PLATE_DETECTED")
 
-        winner_none = get_highest_frequency_plate([None, "", "   "])
+        winner_none = get_highest_frequency_plate([None, ""])
         self.assertEqual(winner_none, "NO_PLATE_DETECTED")
 
     def test_parse_vehicle_box_valid(self):
         self.assertEqual(_parse_vehicle_box([10, 10, 50, 50]), (10, 10, 50, 50))
-        self.assertEqual(_parse_vehicle_box((10.4, 10.6, 50.2, 50.8)), (10, 11, 50, 51))
+        self.assertEqual(_parse_vehicle_box((10, 10, 50, 50)), (10, 10, 50, 50))
 
-    def test_parse_vehicle_box_missing_and_invalid(self):
+    def test_parse_vehicle_box_missing_or_not_four_ints(self):
         invalid_cases = [
             None,
             [],
@@ -277,16 +289,19 @@ class TestANPRClient(unittest.TestCase):
             [10, 10, "50", 50],
             [float("nan"), 10, 50, 50],
             [10, float("inf"), 50, 50],
-            [10, 10, float("-inf"), 50],
-            [50, 10, 50, 50],
-            [60, 10, 50, 50],
-            [10, 50, 50, 50],
-            [10, 60, 50, 50],
-            [10.1, 10, 10.2, 50],
+            [10.4, 10.6, 50.2, 50.8],
         ]
         for raw in invalid_cases:
             with self.subTest(raw=raw):
                 self.assertIsNone(_parse_vehicle_box(raw))
+
+    def test_parse_vehicle_box_leaves_geometry_to_crop_box(self):
+        # Argus never sends these. crop_box, which knows the frame, answers them with the centre crop.
+        for raw in ([50, 10, 50, 50], [60, 10, 50, 50], [10, 60, 50, 50], [5000, 10, 5100, 50]):
+            with self.subTest(raw=raw):
+                box = _parse_vehicle_box(raw)
+                self.assertEqual(box, tuple(raw))
+                self.assertEqual(crop_box(box, 0, 1920, 1080), (0, 0, 1920, 1080))
 
     @patch("src.integrations.anpr.client.requests.post")
     def test_send_frame_meta_out_argus_vehicle_box(self, mock_post):
@@ -318,7 +333,7 @@ class TestANPRClient(unittest.TestCase):
             "results": [
                 {
                     "plate": None,
-                    "vehicle_box": [12.4, 20.6, 100.1, 200.9],
+                    "vehicle_box": [12, 21, 100, 201],
                 }
             ]
         }
@@ -330,22 +345,7 @@ class TestANPRClient(unittest.TestCase):
         self.assertEqual(status, "NO_PLATE_DETECTED")
         self.assertEqual(meta["vehicle_box"], (12, 21, 100, 201))
 
-    @patch("src.integrations.anpr.client.requests.post")
-    def test_send_frame_meta_out_flat_json_and_missing_or_error(self, mock_post):
-        mock_response = MagicMock()
-        mock_response.status_code = 200
-        mock_response.json.return_value = {
-            "plate": "MH12AB1234",
-            "vehicle_box": [5, 6, 70, 80],
-        }
-        mock_post.return_value = mock_response
-
-        meta_flat: dict[str, object] = {}
-        plate, status = send_frame_to_anpr_server(b"fake-bytes", meta_out=meta_flat)
-        self.assertEqual(plate, "MH12AB1234")
-        self.assertEqual(status, "SUCCESS")
-        self.assertEqual(meta_flat["vehicle_box"], (5, 6, 70, 80))
-
+    def test_send_frame_meta_out_is_reset_when_nothing_is_sent(self):
         meta_empty: dict[str, object] = {"vehicle_box": (1, 2, 3, 4)}
         plate_empty, status_empty = send_frame_to_anpr_server(b"", meta_out=meta_empty)
         self.assertIsNone(plate_empty)

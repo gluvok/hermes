@@ -55,7 +55,7 @@ class TestAnprVehicleCrop(unittest.TestCase):
             sid, 1, "MH12AB1234", "SUCCESS", (10, 10, 100, 100), b"frame_old_match"
         )
         self.sm.record_anpr_detection(
-            sid, 1, "mh12ab1234", "SUCCESS", (20, 20, 200, 200), b"frame_latest_match"
+            sid, 1, "MH12AB1234", "SUCCESS", (20, 20, 200, 200), b"frame_latest_match"
         )
         self.sm.record_anpr_detection(
             sid, 1, "OTHER9999", "SUCCESS", (30, 30, 300, 300), b"frame_other_plate"
@@ -117,7 +117,7 @@ class TestAnprVehicleCrop(unittest.TestCase):
         sid = self.sm.session_id
         assert sid is not None
 
-        # A frame without a box is ignored (degenerate boxes never get past _parse_vehicle_box)
+        # A frame without a box is ignored
         self.assertTrue(
             self.sm.record_anpr_detection(
                 sid, 1, "DL01AA1111", "SUCCESS", None, b"frame_no_box"

@@ -73,18 +73,13 @@ class AnprSampling(SessionState):
                 return False
 
             if image_bytes and vehicle_box is not None:
-                normalized_plate = (
-                    plate.strip().upper()
-                    if isinstance(plate, str) and plate.strip()
-                    else None
-                )
                 candidates = self._anpr_box_candidates.setdefault(cam_idx, [])
                 if len(candidates) >= 5:
                     candidates.pop(0)
-                candidates.append((normalized_plate, vehicle_box, image_bytes))
+                candidates.append((plate, vehicle_box, image_bytes))
                 logger.debug(
                     f"[ANPR] Camera {cam_idx} recorded vehicle_box={vehicle_box} "
-                    f"(plate={normalized_plate!r}, status={status_code})"
+                    f"(plate={plate!r}, status={status_code})"
                 )
         return True
 

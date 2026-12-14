@@ -21,7 +21,7 @@ def test_info_line_has_level_message_and_ansi_colours(capsys):
 
 def test_anpr_plate_detected_is_highlighted_green(capsys):
     setup_logging(level="DEBUG")  # in the test body: it binds the stdout capsys has in place now
-    logger.info("[ANPR] Camera 1: Plate detected: 'MH12AB1234'")
+    logger.info("[ANPR] Camera 1 -> Argus response: Plate='MH12AB1234' (Status=SUCCESS, Valid plates collected: 1)")
     assert "\033[32m" in capsys.readouterr().out
 
 

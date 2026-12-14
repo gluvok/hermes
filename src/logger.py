@@ -22,7 +22,7 @@ def _message_markup(message: str) -> tuple[str, str]:
     """Opening and closing colour tags for one message; ANPR and Argus lines get their own colours."""
     if "[ANPR]" not in message and "[Argus" not in message:
         return "", ""
-    if "Plate detected" in message or "Plate='" in message:
+    if "Plate='" in message:
         return "<bold><green>", "</green></bold>"
     if "No plate" in message:
         return "<yellow>", "</yellow>"
