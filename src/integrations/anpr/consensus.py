@@ -14,7 +14,7 @@ def get_highest_frequency_plate(plate_list: Sequence[str | None]) -> str:
     the string with the highest frequency.
     Returns 'NO_PLATE_DETECTED' if no valid plate was recognized.
     """
-    valid_plates = [p.strip().upper() for p in plate_list if p and isinstance(p, str) and p.strip()]
+    valid_plates = [p for p in plate_list if p]  # readings arrive already cleaned by parsing.py
 
     if not valid_plates:
         logger.warning("[ANPR Voting] No valid plates recorded during session.")

@@ -47,9 +47,6 @@ def send_frame_to_anpr_server(
         return None, "EMPTY_IMAGE"
 
     target_url = resolve_anpr_endpoint(server_url)
-    logger.info(
-        f"[ANPR] POST image ({len(image_bytes)} bytes) -> {target_url}"
-    )
     start_time = time.time()
     try:
         is_png = image_bytes.startswith(b"\x89PNG")
@@ -82,7 +79,6 @@ def send_and_record_anpr_frame(
         f"[ANPR] Camera {cam_idx}: Dispatching image ({len(image_bytes)} bytes) "
         f"for session {session_id} to Argus..."
     )
-    t0 = time.time()
     meta_out: dict[str, Any] = {}
     try:
         plate, status_code = send_frame_to_anpr_server(
@@ -91,18 +87,6 @@ def send_and_record_anpr_frame(
     except (requests.RequestException, OSError, ValueError, RuntimeError) as exc:
         logger.error(f"[ANPR] Worker error for session {session_id} cam {cam_idx}: {exc}")
         plate, status_code = None, "ANPR_WORKER_ERROR"
-
-    elapsed_ms = (time.time() - t0) * 1000.0
-    if plate:
-        logger.info(
-            f"[ANPR] Camera {cam_idx} (Session {session_id}): Plate detected: '{plate}' "
-            f"(Status={status_code}, Elapsed={elapsed_ms:.1f}ms)"
-        )
-    else:
-        logger.info(
-            f"[ANPR] Camera {cam_idx} (Session {session_id}): No plate detected "
-            f"(Status={status_code}, Elapsed={elapsed_ms:.1f}ms)"
-        )
 
     if callback is not None:
         try:
@@ -131,8 +115,6 @@ def dispatch_anpr_batch(
     """Submit a batch of ANPR camera frames concurrently to the worker pool."""
     futures: list[Future[tuple[str | None, str]]] = []
     for cam_idx, img_bytes in batch:
-        if not img_bytes:
-            continue
         future = pool.submit(
             send_and_record_anpr_frame,
             session_id,

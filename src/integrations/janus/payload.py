@@ -8,15 +8,8 @@ from loguru import logger
 
 from src.config.constants import CLOUD_MAX_IMAGE_BYTES, CLOUD_MAX_IMAGES
 
-_NO_PLATE_VALUES = ("UNKNOWN_PLATE", "UNKNOWN", "NONE", "NULL", "SUCCESS")
 # An entry without photos still carries one empty `images` part.
 EMPTY_IMAGE_PART = ("images", ("truck_001.jpg", b"", "image/jpeg"))
-
-
-def normalize_plate(value: object) -> str:
-    """Normalise a plate string; placeholder or empty values become NO_PLATE_DETECTED."""
-    plate = str(value or "NO_PLATE_DETECTED").strip().upper()
-    return "NO_PLATE_DETECTED" if not plate or plate in _NO_PLATE_VALUES else plate
 
 
 def build_multipart_files(
@@ -48,7 +41,7 @@ def build_multipart_files(
 
 def package_to_entry(session_payload: dict[str, Any]) -> tuple[str, float, list[tuple[str, bytes]]]:
     """Extracts (plate, weight, images) from a session package; ANPR cameras sort first."""
-    plate = normalize_plate(session_payload.get("anpr_plate"))
+    plate = session_payload.get("anpr_plate") or "NO_PLATE_DETECTED"
     weight = float(session_payload.get("weight", 0.0))
 
     images_to_send: list[tuple[str, bytes]] = []
